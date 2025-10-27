@@ -1,5 +1,6 @@
 """
 AIHub 비정상 주행 데이터셋을 YOLO 형식으로 변환하는 스크립트
+AIHub label의 json 파일은 YOLO에 호환되지 않음. 
 """
 import json
 import os
