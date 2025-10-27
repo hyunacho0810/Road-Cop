@@ -16,7 +16,22 @@ class AIHubToYOLOConverter:
         self.data_root = Path(data_root)
         self.output_root = Path(output_root)
 
-        # YOLO 클래스 매핑 (비정상 주행 탐지)
+        # YOLO 클래스 매핑 (비정상 주행 유형별 분류)
+        # 0: 정상, 1-7: 비정상 주행 타입
+        self.driving_type_map = {
+            "정상": 0,
+            "방향지시등 불이행": 1,           # Type1
+            "실선구간 차선변경": 2,            # Type2
+            "동시 차로변경": 3,                # Type3
+            "차선끼어들기": 4,                 # Type4
+            "2개차로 연속변경": 5,             # Type5
+            "정체구간 차선변경": 6,            # Type6
+            "안전거리 미확보 차선변경": 7,     # Type7
+            # Fallback - JSON에 "비정상"으로만 되어있는 경우
+            "비정상": 8
+        }
+
+        # 차량 카테고리 매핑 (현재 사용 안 함, 추후 확장 가능)
         self.category_map = {
             "승용차": 0,
             "SUV": 1,
@@ -24,11 +39,6 @@ class AIHubToYOLOConverter:
             "화물차": 3,
             "특수차": 4,
             "이륜차": 5
-        }
-
-        self.driving_type_map = {
-            "정상": 0,
-            "비정상": 1
         }
 
     def convert_bbox_to_yolo(self, bbox: List[int], img_width: int, img_height: int) -> Tuple[float, float, float, float]:
@@ -145,10 +155,18 @@ path: {output_root.absolute()}
 train: train/images
 val: valid/images
 
-# Classes (비정상 주행 탐지)
+# Classes (비정상 주행 유형별 분류)
+# 총 9개 클래스: 정상(0) + 비정상 7가지 타입(1-7) + 기타 비정상(8)
 names:
   0: normal
-  1: abnormal
+  1: no_turn_signal               # 방향지시등 불이행
+  2: solid_lane_change            # 실선구간 차선변경
+  3: simultaneous_lane_change     # 동시 차로변경
+  4: lane_cutting                 # 차선끼어들기
+  5: double_lane_change           # 2개차로 연속변경
+  6: congestion_lane_change       # 정체구간 차선변경
+  7: unsafe_distance_change       # 안전거리 미확보 차선변경
+  8: abnormal_other               # 기타 비정상
 """
 
     yaml_path = output_root / f"{dataset_name}.yaml"
