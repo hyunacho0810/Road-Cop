@@ -1,0 +1,52 @@
+# Python 3.10 or 3.11 권장 (딥러닝 최적화)
+# Python 3.13은 일부 패키지 호환성 문제가 있을 수 있습니다.
+
+# FastAPI and ASGI Server
+fastapi>=0.104.1
+uvicorn[standard]>=0.24.0
+python-multipart>=0.0.6
+
+# YOLO and Computer Vision
+ultralytics>=8.0.200
+opencv-python>=4.8.1
+numpy>=1.24.0,<2.0.0
+Pillow>=10.1.0
+torch>=2.0.0
+torchvision>=0.15.0
+
+# OCR
+easyocr==1.7.0
+pytesseract==0.3.10
+
+# Tracking
+byte-tracker==0.3.0
+
+# Async and Queue
+redis==5.0.1
+aioredis==2.0.1
+celery==5.3.4
+
+# HTTP Client
+httpx==0.25.1
+aiohttp==3.9.0
+
+# Utilities
+python-dotenv==1.0.0
+pydantic==2.5.0
+pydantic-settings==2.1.0
+
+# Testing
+pytest==7.4.3
+pytest-asyncio==0.21.1
+pytest-mock==3.12.0
+
+# Development
+black==23.11.0
+flake8==6.1.0
+mypy==1.7.1
+
+# Training Dependencies
+wandb==0.16.0
+albumentations==1.3.1
+PyYAML==6.0.1
+tqdm==4.66.1
