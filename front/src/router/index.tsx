@@ -1,0 +1,33 @@
+import { createBrowserRouter } from 'react-router-dom'
+
+import { authRoutes } from './routes/auth'
+import { dashboardRoutes } from './routes/dashboard'
+import { searchRoutes } from './routes/search'
+import { videoQRRoutes } from './routes/video-qr'
+
+import { lazy } from 'react'
+import withSuspense from '@/hoc/withSuspense'
+import OnboardingPage from '@/pages/onboarding/OnboardingPage'
+import Layout from '@/components/common/Layout'
+import Loading from '@/components/common/Loading'
+
+const ErrorPage = withSuspense(lazy(() => import('@/pages/Error')))
+const NotFoundPage = withSuspense(lazy(() => import('@/pages/NotFound')))
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <Layout />,
+    children: [
+      { index: true, element: <OnboardingPage /> }, 
+      ...authRoutes,
+      ...dashboardRoutes,
+      ...searchRoutes,
+      ...videoQRRoutes,
+      { path: 'error', element: <ErrorPage /> },
+      { path: '*', element: <NotFoundPage /> },
+      // TODO: UI 작업용 임시 라우트 -> 구현 후 삭제 필요
+      { path: 'loading', element: <Loading /> },
+    ]
+  }
+])
