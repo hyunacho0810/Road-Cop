@@ -7,10 +7,10 @@ from sqlalchemy.orm import Session
 from passlib.context import CryptContext
 import jwt
 
-from database import get_db
-from models import PoliceStation
-from schemas.auth import LoginRequest, LoginResponse, LogoutResponse
-from utils.ip_utils import get_client_ip, is_ip_in_range
+from app.database import get_db
+from app.models import PoliceStation
+from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse
+from app.utils.ip_utils import get_client_ip, is_ip_in_range
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 

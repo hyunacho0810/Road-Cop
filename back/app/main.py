@@ -1,12 +1,13 @@
 # main.py
 from fastapi import FastAPI
 from starlette.middleware.cors import CORSMiddleware
-import models
-from database import engine
+import app.models as models
+from app.database import engine
 import uvicorn
 
 # 라우터 import 추가
-from routers import auth
+from app.routers import auth
+from app.routers import event
 
 # DB 파일에 테이블 존재하지 않을 시 바로 생성
 models.Base.metadata.create_all(bind=engine)
@@ -27,6 +28,7 @@ app.add_middleware(
 
 # 라우터 등록 추가
 app.include_router(auth.router)
+app.include_router(event.router)
 
 @app.get("/hello")
 def hello():

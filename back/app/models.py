@@ -2,7 +2,7 @@ from sqlalchemy import Column, ForeignKey, Integer, String, Text, Numeric, JSON,
 from sqlalchemy.orm import relationship
 
 # database 에서 생성한 Base 클래스 불러오기
-from database import Base
+from app.database import Base
 
 # Base를 상속받아 SQLAlchemy models 생성
 class PoliceStation(Base):
