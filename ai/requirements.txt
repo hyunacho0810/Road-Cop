@@ -9,26 +9,25 @@ opencv-python==4.8.1.78
 numpy==1.24.3
 Pillow==10.1.0
 
-# OCR
-easyocr==1.7.0
-pytesseract==0.3.10
+# OCR (선택적 - 번호판 인식 시에만 필요)
+# easyocr==1.7.0
+# pytesseract==0.3.10
 
-# Tracking
-byte-tracker==0.3.0
+# Tracking (Ultralytics에 포함됨)
+# byte-tracker는 별도 설치 불필요
 
-# Async and Queue
-redis==5.0.1
-aioredis==2.0.1
-celery==5.3.4
+# Async and Queue (FastAPI 서버용 - 학습에는 불필요)
+# redis==5.0.1
+# celery==5.3.4
 
-# HTTP Client
-httpx==0.25.1
-aiohttp==3.9.0
+# HTTP Client (FastAPI 서버용)
+httpx>=0.25.1
+aiohttp>=3.9.0
 
 # Utilities
-python-dotenv==1.0.0
-pydantic==2.5.0
-pydantic-settings==2.1.0
+python-dotenv>=1.0.0
+pydantic>=2.5.0
+pydantic-settings>=2.1.0
 
 # Testing
 pytest==7.4.3
@@ -39,3 +38,13 @@ pytest-mock==3.12.0
 black==23.11.0
 flake8==6.1.0
 mypy==1.7.1
+
+# Training Dependencies (학습용)
+wandb>=0.16.0
+albumentations>=1.3.1
+PyYAML>=6.0.1
+tqdm>=4.66.1
+scipy>=1.9.0
+matplotlib>=3.5.0
+torch>=2.0.0
+torchvision>=0.15.0
