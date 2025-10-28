@@ -9,6 +9,7 @@
     "lint": "eslint . --ext ts,tsx,js,jsx --max-warnings 0",
     "lint:fix": "eslint . --ext ts,tsx,js,jsx --fix",
     "format": "prettier --write \"src/**/*.{ts,tsx,js,jsx,json,css,md}\"",
+    "check": "npm run lint && npm run format:check",
     "preview": "vite preview",
     "prepare": "husky",
     "lint-staged": {
@@ -46,6 +47,7 @@
     "@types/react-dom": "^19.1.9",
     "@vitejs/plugin-react-swc": "^4.1.0",
     "eslint": "^9.36.0",
+    "eslint-import-resolver-typescript": "^4.4.4",
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "eslint-plugin-react": "^7.37.5",

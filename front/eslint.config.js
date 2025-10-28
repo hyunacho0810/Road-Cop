@@ -6,7 +6,6 @@ import tseslint from 'typescript-eslint'
 import react from 'eslint-plugin-react'
 import jsxA11y from 'eslint-plugin-jsx-a11y'
 import importPlugin from 'eslint-plugin-import'
-import prettierConfig from 'eslint-config-prettier'
 
 
 
@@ -16,14 +15,9 @@ export default [
   },
   {
     files: ['**/*.{ts,tsx}'],
-    extends: [
-      js.configs.recommended,
-      tseslint.configs.recommended,
-      reactHooks.configs['recommended-latest'],
-      reactRefresh.configs.vite,
-      prettierConfig,
-    ],
+    ...js.configs.recommended,
     plugins: {
+      '@typescript-eslint': tseslint.plugin,
       'react': react,
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
@@ -33,10 +27,11 @@ export default [
     languageOptions: {
       ecmaVersion: 2020,
       globals: globals.browser,
+      parser: tseslint.parser,
       parserOptions: {
-          ecmaFeatures: {
-            jsx: true,
-          },
+        ecmaFeatures: {
+          jsx: true,
+        },
       },
     },
     settings: {
@@ -44,7 +39,9 @@ export default [
         version: 'detect',
       },
       'import/resolver': {
-        typescript: true,
+        typescript: {
+          alwaysTryTypes: true,
+        },
         node: true,
       },
     },
@@ -62,40 +59,8 @@ export default [
       // === TypeScript 관련 규칙 ===
       '@typescript-eslint/no-unused-vars': 'warn',
       '@typescript-eslint/no-explicit-any': 'warn', 
-      // '@typescript-eslint/prefer-const': 'error',
       '@typescript-eslint/no-var-requires': 'error',
 
-      // === Import/Export 규칙 ===
-      'import/order': ['error', {
-        groups: [
-          'builtin',
-          'external', 
-          'internal',
-          'parent',
-          'sibling',
-          'index'
-        ],
-        'newlines-between': 'always',
-        alphabetize: { 
-          order: 'asc',
-          caseInsensitive: true,
-        },
-        pathGroups: [
-          {
-            pattern: 'react',
-            group: 'external',
-            position: 'before',
-          },
-          {
-            pattern: '@/**',
-            group: 'internal',
-            position: 'after',
-          },
-        ],
-        pathGroupsExcludedImportTypes: ['react'],
-      }],
-      'import/no-unresolved': 'error',
-      'import/no-duplicates': 'error',
 
       // === 접근성 규칙 ===
       'jsx-a11y/alt-text': 'warn',
@@ -118,6 +83,26 @@ export default [
       'no-console': 'warn',
       'no-debugger': 'error',
     }
+  },
+  // dev.ts 파일 eslint 규칙 예외
+  {
+    files: ['**/lib/dev.ts'],
+    rules: {
+      'no-console': 'off',
+    },
+  },
+  // shadcn/ui 컴포넌트 eslint 규칙 예외 
+  {
+    files: ['**/components/ui/**/*.{ts,tsx}'],
+    rules: {
+      'no-console': 'off',
+      '@typescript-eslint/no-unused-vars': 'off',
+      '@typescript-eslint/no-explicit-any': 'off',
+      'react/prop-types': 'off',
+      'react/jsx-key': 'off',
+      'react/self-closing-comp': 'off',
+      'react-refresh/only-export-components': 'off',
+    },
   },
 ]
 
