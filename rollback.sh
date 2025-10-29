@@ -14,7 +14,7 @@ echo "======================================"
 echo "Blue-Green Rollback Script"
 echo "======================================"
 
-NGINX_CONTAINER="nginx"
+NGINX_CONTAINER="nginxserver"
 SERVICE_ENV_FILE="/etc/nginx/conf.d/service-env.inc"
 
 # 현재 활성 서비스 확인

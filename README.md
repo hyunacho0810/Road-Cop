@@ -83,16 +83,17 @@ cd S13P31A302
 # 3. 초기 설정 (최초 1회)
 mkdir -p data logs/blue logs/green
 docker network create app-network
-docker network connect app-network nginx
+docker network connect app-network nginxserver
 
-# 4. Nginx 설정 업데이트
-docker cp nginx/conf.d/default.conf nginx:/etc/nginx/conf.d/default.conf
-docker cp nginx/conf.d/service-env.inc nginx:/etc/nginx/conf.d/service-env.inc
-docker exec nginx nginx -s reload
-
-# 5. 첫 배포
+# 4. 첫 배포 (Blue 컨테이너 먼저 시작!)
 docker-compose build backend-blue
 docker-compose up -d backend-blue
+
+# 5. Nginx 설정 업데이트
+docker cp nginx/conf.d/default.conf nginxserver:/etc/nginx/conf.d/default.conf
+docker cp nginx/conf.d/service-env.inc nginxserver:/etc/nginx/conf.d/service-env.inc
+docker exec nginxserver nginx -t
+docker exec nginxserver nginx -s reload
 
 # 6. 향후 배포는 스크립트로
 chmod +x deploy.sh

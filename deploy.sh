@@ -16,7 +16,7 @@ echo "Blue-Green Deployment Script"
 echo "======================================"
 
 # Nginx 컨테이너 이름 설정
-NGINX_CONTAINER="nginx"
+NGINX_CONTAINER="nginxserver"
 SERVICE_ENV_FILE="/etc/nginx/conf.d/service-env.inc"
 
 # 1. 현재 활성화된 서비스 확인

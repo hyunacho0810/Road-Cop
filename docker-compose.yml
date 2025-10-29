@@ -1,5 +1,7 @@
 # Blue-Green 배포를 위한 Docker Compose 설정
 
+version: '3.8'
+
 services:
   # FastAPI Blue 컨테이너
   backend-blue:
