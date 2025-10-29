@@ -200,8 +200,3 @@ $RECYCLE.BIN/
 *.lnk
 
 # End of https://www.toptal.com/developers/gitignore/api/windows,python
-
-# 로컬 sqlite db 파일
-migrations
-alembic.ini
-roadcop.db
