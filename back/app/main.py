@@ -34,6 +34,15 @@ app.include_router(event.router)
 def hello():
     return {"message": "안녕하세요"}
 
+@app.get("/health")
+def health():
+    """헬스체크 엔드포인트 (Blue-Green 배포용)"""
+    return {
+        "status": "healthy",
+        "service": "traffic-violation-api",
+        "version": "1.0.0"
+    }
+
 # 터미널에 "python main.py" 입력하면 서버 실행
 if __name__ == "__main__" :
     uvicorn.run(app)

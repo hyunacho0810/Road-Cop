@@ -1,0 +1,77 @@
+# Blue-Green 배포를 위한 Docker Compose 설정
+
+services:
+  # FastAPI Blue 컨테이너
+  backend-blue:
+    build:
+      context: ./back
+      dockerfile: Dockerfile
+    container_name: backend-blue
+    ports:
+      - "8080:8000"
+    environment:
+      - ENV=production
+      - DB_PATH=/app/data/traffic_violation.db
+    volumes:
+      # 데이터 영속성
+      - ./data:/app/data
+      - ./logs/blue:/app/logs
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # FastAPI Green 컨테이너
+  backend-green:
+    build:
+      context: ./back
+      dockerfile: Dockerfile
+    container_name: backend-green
+    ports:
+      - "8081:8000"
+    environment:
+      - ENV=production
+      - DB_PATH=/app/data/traffic_violation.db
+    volumes:
+      # Blue와 동일한 데이터 공유
+      - ./data:/app/data
+      - ./logs/green:/app/logs
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 40s
+
+  # Nginx (기존 설정 사용)
+  # nginx:
+  #   image: nginx:alpine
+  #   container_name: nginx
+  #   ports:
+  #     - "80:80"
+  #     - "443:443"
+  #   volumes:
+  #     - ./nginx/conf.d:/etc/nginx/conf.d
+  #   networks:
+  #     - app-network
+  #   depends_on:
+  #     - backend-blue
+  #     - backend-green
+  #   restart: always
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  data:
+  logs:
+
