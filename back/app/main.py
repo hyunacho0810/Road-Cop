@@ -8,6 +8,7 @@ import uvicorn
 # 라우터 import 추가
 from app.routers import auth
 from app.routers import event
+from app.routers import dashboard, stream, ws_dashboard
 
 # DB 파일에 테이블 존재하지 않을 시 바로 생성
 models.Base.metadata.create_all(bind=engine)
@@ -29,6 +30,9 @@ app.add_middleware(
 # 라우터 등록 추가
 app.include_router(auth.router)
 app.include_router(event.router)
+app.include_router(dashboard.router)
+app.include_router(stream.router)
+app.include_router(ws_dashboard.router)
 
 @app.get("/hello")
 def hello():
