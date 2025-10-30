@@ -78,7 +78,7 @@ class MediaFile(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
     event_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
-    # 파일 타입 종류: [위반상황 영상(위반차량 외 블러처리), 위반차량 번호판 이미지, 차량 이미지, 위반 차량 단속 상황을 담은 시점 이미지(위반차량 외 블러 처리, 썸네일 기능도 겸함)]
+    # 파일 타입 종류: [VIDEO / PLATE_IMG / CAR_IMG / THUMBNAIL_IMG]
     file_type = Column(String(20), nullable=False, comment="파일 타입")
     file_path_s3 = Column(String(500), nullable=False, comment="S3에 저장된 파일 경로")
     file_name = Column(String(255), nullable=False, comment="S3에 저장된 파일 이름")
