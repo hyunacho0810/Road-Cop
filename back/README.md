@@ -32,7 +32,7 @@ uvicorn main:app --reload
 - FastAPI와 PostgreSQL 연결 방법
 0. `back` 폴더 내에 `.env` 파일 생성하기
 ```dotenv
-DATABASE_URL=postgresql+psycopg2://{설정한_유저네임_기본값_postgres}:{설정한_비밀번호}@localhost:5432/{설정한_DB_이름}
+POSTGRESQL_DATABASE_URL=postgresql+psycopg2://{설정한_유저네임_기본값_postgres}:{설정한_비밀번호}@localhost:5432/{설정한_DB_이름}
 ```
 1. 만약 `alembic.ini` 파일과 `migrations` 폴더가 없다면:
 ```angular2html

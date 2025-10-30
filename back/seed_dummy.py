@@ -1,7 +1,7 @@
 # seed_dummy.py
 # 사용법:
 #   pip install "sqlalchemy>=2" psycopg2-binary
-#   export DATABASE_URL="postgresql+psycopg2://user:pass@host:5432/dbname"
+#   export POSTGRESQL_DATABASE_URL="postgresql+psycopg2://user:pass@host:5432/dbname"
 #   python seed_dummy_postgres.py
 
 from __future__ import annotations
@@ -16,7 +16,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 load_dotenv()
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
 if not DATABASE_URL:
     raise SystemExit("환경변수 DATABASE_URL(postgresql+psycopg2://...)을 설정하세요.")
@@ -50,8 +50,8 @@ with engine.begin() as conn:
     if station_row is None:
         res = conn.execute(
             insert(police_station).values(
-                station_code="RC-11680-123456",
-                password="$2b$12$abcdefghijklmnopqrstuv/hashed_dummy",
+                station_code="RC-1810357-12345",
+                password="$2b$12$i2JRB9MD9G4Vpu4wfIEeqOMvAx1JesYGQzn.BCjHuUFWUYWCH/w/e",
                 station_name=station_name,
                 allowed_ip_range="0.0.0.0/0",
                 address="서울특별시 강남구 테헤란로 114",
@@ -108,11 +108,12 @@ with engine.begin() as conn:
     # 3) car_info: 5건 upsert (PK=id)
     # ------------------------------
     cars = [
-        {"id": "12가3456", "car_type": "승용차", "name": "홍길동", "address": "서울특별시 강남구 역삼동 123-45", "phone_number": "01012345678"},
-        {"id": "34나5678", "car_type": "승용차", "name": "김영희", "address": "서울특별시 서초구 서초동 12-3",   "phone_number": "01023456789"},
-        {"id": "56다7890", "car_type": "승용차", "name": "박철수", "address": "경기도 성남시 분당구 정자동 1-2", "phone_number": "01034567890"},
-        {"id": "78라1234", "car_type": "승용차", "name": "이민수", "address": "서울특별시 송파구 잠실동 9-10",   "phone_number": "01045678901"},
-        {"id": "90마5678", "car_type": "승용차", "name": "최수진", "address": "인천광역시 연수구 송도동 55-1",   "phone_number": "01056789012"},
+        {"id": "12가3456", "car_type": "승용차", "name": "강수민", "address": "서울특별시 강남구 역삼동 123-45", "phone_number": "01012345678"},
+        {"id": "34나5678", "car_type": "승용차", "name": "구하린", "address": "서울특별시 강남구 역삼동 678-90", "phone_number": "01023456789"},
+        {"id": "56다7890", "car_type": "승용차", "name": "김진효", "address": "서울특별시 강남구 역삼동 987-65", "phone_number": "01034567890"},
+        {"id": "78라1234", "car_type": "승용차", "name": "이상민", "address": "서울특별시 강남구 역삼동 432-10", "phone_number": "01045678901"},
+        {"id": "90마5678", "car_type": "승용차", "name": "이상용", "address": "서울특별시 강남구 역삼동 192-83", "phone_number": "01056789012"},
+        {"id": "90마5678", "car_type": "승용차", "name": "조현아", "address": "서울특별시 강남구 역삼동 746-50", "phone_number": "01056789012"},
     ]
     conn.execute(
         pg_insert(car_info).values(cars).on_conflict_do_nothing(index_elements=[car_info.c.id])

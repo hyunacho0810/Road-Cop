@@ -6,7 +6,7 @@ import os
 load_dotenv()
 
 # DB 연결 주소 정의
-DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
 # SQLAlchemy engine 생성하기
 engine = create_engine(
