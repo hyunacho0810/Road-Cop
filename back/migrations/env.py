@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 config = context.config
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) # get current env.py path
 load_dotenv(os.path.join(BASE_DIR, '../', '.env')) # full path to .env
-url = os.getenv("DATABASE_URL")
+url = os.getenv("POSTGRESQL_DATABASE_URL")
 config.set_main_option("sqlalchemy.url", url)
 
 # Interpret the config file for Python logging.
@@ -44,8 +44,6 @@ def run_migrations_offline() -> None:
     script output.
 
     """
-    load_dotenv()
-    url = os.getenv("DATABASE_URL")
     context.configure(
         url=url,
         target_metadata=target_metadata,
