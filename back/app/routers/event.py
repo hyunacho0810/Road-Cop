@@ -1,9 +1,7 @@
 from fastapi import APIRouter, HTTPException, Header, Depends
 from sqlalchemy.orm import Session
-from pydantic import BaseModel
-from typing import Optional, Dict
 import boto3
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 import hashlib
 
 from app.database import get_db
@@ -68,7 +66,7 @@ async def create_violation_event(
         detected_at=detected_time,
         status='uploading',  # 🔥 업로드 중 상태
         expiration_date=detected_time + timedelta(days=60),
-        created_at=datetime.utcnow()
+        created_at=datetime.now(timezone.utc)
     )
     db.add(violation_event)
     db.flush()
@@ -126,7 +124,7 @@ async def create_violation_event(
             file_path_s3=f"s3://{bucket_name}/{video_key}",
             file_name=f"event_{event_id}.mp4",
             file_size=request.videoSize,
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc)
         ),
         MediaFile(
             event_fk=event_id,
@@ -134,7 +132,7 @@ async def create_violation_event(
             file_path_s3=f"s3://{bucket_name}/{scene_key}",
             file_name=f"event_{event_id}_scene.jpg",
             file_size=request.violationImageSize,
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc)
         ),
         MediaFile(
             event_fk=event_id,
@@ -142,7 +140,7 @@ async def create_violation_event(
             file_path_s3=f"s3://{bucket_name}/{plate_key}",
             file_name=f"event_{event_id}_plate.jpg",
             file_size=request.licensePlateImageSize,
-            created_at=datetime.utcnow()
+            created_at=datetime.now(timezone.utc)
         )
     ]
     
@@ -155,7 +153,7 @@ async def create_violation_event(
         "data": {
             "eventId": event_id,
             "status": "uploading",
-            "expiresAt": (datetime.utcnow() + timedelta(hours=1)).isoformat() + "Z",
+            "expiresAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat() + "Z",
             "uploads": {
                 "video": {
                     "uploadUrl": video_upload_url,
@@ -182,7 +180,7 @@ async def create_violation_event(
             },
             "createdAt": violation_event.created_at.isoformat() + "Z"
         },
-        "timestamp": datetime.utcnow().isoformat() + "Z"
+        "timestamp": datetime.now(timezone.utc).isoformat() + "Z"
     }
 
 @router.put("/violations/{event_id}/complete")
@@ -210,16 +208,21 @@ async def complete_upload(
     for media in media_files:
         s3_path = media.file_path_s3
         bucket = s3_path.split('/')[2]
+        expected_owner = ""
         key = '/'.join(s3_path.split('/')[3:])
         
         try:
-            s3_client.head_object(Bucket=bucket, Key=key)
-        except:
-            raise HTTPException(400, f"파일이 S3에 업로드되지 않았습니다: {media.file_name}")
+            s3_client.get_object(
+                Bucket=bucket,
+                Key=key,
+                ExpectedBucketOwner=expected_owner
+            )
+        except HTTPException as e:
+            raise e(400, f"파일이 S3에 업로드되지 않았습니다: {media.file_name}")
     
     # 상태 업데이트
     event.status = 'pending'
-    event.updated_at = datetime.utcnow()
+    event.updated_at = datetime.now(timezone.utc)
     db.commit()
     
     # WebSocket 실시간 알림

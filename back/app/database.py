@@ -1,15 +1,21 @@
+from os import getenv
+
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
+from dotenv import load_dotenv
+import os
+load_dotenv()
 
 # DB 연결 주소 정의: 개발 환경에서는 가벼운 sqlite 사용, 실제 배포 환경에서는 PostgreSQL 연결
-SQLALCHEMY_DATABASE_URL = "sqlite:///roadcop.db"
-# SQLALCHEMY_DATABASE_URL = "postgresql://user:password@postgresserver/db"
+# SQLALCHEMY_DATABASE_URL = "sqlite:///roadcop.db"
+DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
 # SQLAlchemy engine 생성하기
 engine = create_engine(
-    SQLALCHEMY_DATABASE_URL,
-    connect_args={"check_same_thread": False},
+    DATABASE_URL,
+    pool_pre_ping=True,  # 연결 상태 확인
+    echo=True  # SQL 쿼리 로그 출력 (디버깅용, 나중에 False로 변경 가능)
 )
 
 # DB 세션 생성하기
