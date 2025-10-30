@@ -1,16 +1,19 @@
 from sqlalchemy import create_engine
 from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
-import os
 from dotenv import load_dotenv
-
+import os
 load_dotenv()
 
 # DB 연결 주소 정의
-SQLALCHEMY_DATABASE_URL = os.getenv("DATABASE_URL")
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 # SQLAlchemy engine 생성하기
-engine = create_engine(SQLALCHEMY_DATABASE_URL)
+engine = create_engine(
+    DATABASE_URL,
+    pool_pre_ping=True,  # 연결 상태 확인
+    echo=True  # SQL 쿼리 로그 출력 (디버깅용, 나중에 False로 변경 가능)
+)
 
 # DB 세션 생성하기
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
