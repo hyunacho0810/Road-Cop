@@ -33,20 +33,17 @@ class LoginResponse(BaseModel):
     """로그인 응답"""
     success: bool = True
     data: LoginData
-    timestamp: str
 
 
 class LogoutData(BaseModel):
     """로그아웃 응답 데이터"""
     message: str
-    loggedOutAt: str
 
 
 class LogoutResponse(BaseModel):
     """로그아웃 응답"""
     success: bool = True
     data: LogoutData
-    timestamp: str
 
 
 class ErrorDetail(BaseModel):
@@ -60,4 +57,3 @@ class ErrorResponse(BaseModel):
     """에러 응답"""
     success: bool = False
     error: ErrorDetail
-    timestamp: str
