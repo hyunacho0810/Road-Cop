@@ -172,7 +172,7 @@ async def login(
                 "stationCode": police_station.station_code,
                 "stationName": police_station.station_name,
                 "address": police_station.address,
-                "boundary": None  # boundary_polygon을 GeoJSON으로 변환합시다
+                "boundary": police_station.boundary_polygon
             }
         }
     }
