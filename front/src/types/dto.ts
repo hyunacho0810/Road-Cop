@@ -1,0 +1,62 @@
+import { z } from "zod"
+
+/**
+ * 경찰서 정보 DTO
+ * 로그인에 사용하는 유저 정보. 하나의 경찰서가 하나의 유저
+ * {
+    "stationCode": "RC-1234567-ABC123",
+    "password": "securePassword123!"
+  }
+
+ */
+export const LoginRequestDTO = z.object({
+  stationCode: z.string(),
+  password: z.string(),
+})
+
+export type LoginRequestDTO = z.infer<typeof LoginRequestDTO>
+
+
+/**
+ * CCTV 정보 DTO
+ */
+
+
+/**
+ * 비정상주행 타입 정보 DTO
+ */
+
+
+/**
+ * CCTV가 감지한 비정상주행 이벤트 DTO
+ */
+
+/**
+ * 관계 데이터를 포함한 비정상주행 이벤트 DTO
+ */
+
+
+
+/**
+ * 비정상주행 관련 영상/이미지 파일 정보 DTO
+ */
+
+
+/**
+ * TCS 경찰교통전산을 가정한 차량 정보 DTO
+ */
+
+
+/**
+ * S3에 저장된 비정상주행 이벤트 영상 조회를 위한 QR코드 정보 DTO
+ */
+
+
+/**
+ * 비정상주행 이벤트를 기반으로 발급되는 고지서 정보 DTO
+ */
+
+
+/**
+ * 관계 데이터를 포함한 고지서 정보 DTO
+ */

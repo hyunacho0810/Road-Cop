@@ -5,7 +5,6 @@ export default function OnboardingPage() {
   const navigate = useNavigate();
 
   return (
-    <>
     <div className="flex flex-col gap-4">
       <h1>OnboardingPage</h1>
       {/* TODO: UI 작업용 임시 버튼 -> 구현 후 삭제 필요 */}
@@ -19,9 +18,9 @@ export default function OnboardingPage() {
       <Button onClick={() => navigate('/error')}>Error</Button>
       <Button onClick={() => navigate('/not-found')}>Not Found</Button>
       <Button onClick={() => navigate('/loading')}>Loading</Button>
+      <Button onClick={() => navigate('/common')}>Common</Button>
       </div>
     </div>
-    </>
   )
 }
 

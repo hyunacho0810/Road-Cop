@@ -39,6 +39,25 @@
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
+
+  /* 커스텀 색상 */
+  --color-police-blue: var(--police-blue);
+  --color-police-yellow: var(--police-yellow);
+  --color-police-red: var(--police-red);
+  --color-police-brown: var(--police-brown);
+  --color-dark-navy: var(--dark-navy);
+  --color-sky-blue: var(--sky-blue);
+  --color-background-gray: var(--background-gray);
+  --color-default-white: var(--default-white);
+
+  /* 차트 색상 */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
 }
 
 :root {
@@ -74,6 +93,26 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+
+  /* 커스텀 색상 */
+  --police-blue: oklch(0.312 0.248 243); /* 경찰_파랑 #0054A6 */
+  --police-yellow: oklch(0.901 0.186 97); /* 경찰_노랑 #FFCB05 */
+  --police-red: oklch(0.398 0.319 38); /* 경찰_빨간색 #ED1B2F */
+  --police-brown: oklch(0.336 0.182 42); /* 경찰_갈색 #A4681D */
+  --dark-navy: oklch(0.105 0.122 263); /* 어두운 남색 #14253C */
+  --sky-blue: oklch(0.544 0.257 217); /* 추가 하늘색 #4CAFFF */
+  --background-gray: oklch(0.957 0 0); /* 배경 회색 #EDEDED */
+  --default-white: oklch(0.995 0 0); /* 흰색 #F8F8F8 */
+  --default-black: oklch(0.212 0 0); /* 기본 검정 #333333 */
+
+  /* 차트 색상 (빨간색 1-7) */
+  --chart-1: oklch(0.45 0.28 25); /* 진한 빨강 (#d30000) */
+  --chart-2: oklch(0.55 0.25 25); /* 빨강 (#e93434) */
+  --chart-3: oklch(0.65 0.22 25); /* 연한 빨강 (#f26a6a) */
+  --chart-4: oklch(0.72 0.19 25); /* 부드러운 빨강 (#f79a9a) */
+  --chart-5: oklch(0.78 0.15 25); /* 옅은 빨강 (#fbbcbc) */
+  --chart-6: oklch(0.84 0.12 25); /* 살구빛 빨강 (#fcdede) */
+  --chart-7: oklch(0.9 0.08 25); /* 아주 연한 빨강 (#fff0f0) */
 }
 
 .dark {
@@ -119,65 +158,171 @@
   }
 }
 
+/* 폰트 설정 */
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Thin.woff2') format('woff2');
-    font-weight: 100;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Thin.woff2") format("woff2");
+  font-weight: 100;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-ExtraLight.woff2') format('woff2');
-    font-weight: 200;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-ExtraLight.woff2") format("woff2");
+  font-weight: 200;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Light.woff2') format('woff2');
-    font-weight: 300;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Regular.woff2') format('woff2');
-    font-weight: 400;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Medium.woff2') format('woff2');
-    font-weight: 500;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-SemiBold.woff2') format('woff2');
-    font-weight: 600;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Bold.woff2') format('woff2');
-    font-weight: 700;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-ExtraBold.woff2') format('woff2');
-    font-weight: 800;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
 }
 
 @font-face {
-    font-family: 'Pretendard';
-    src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Black.woff2') format('woff2');
-    font-weight: 900;
-    font-display: swap;
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
+
+/* 기본 레이아웃 클래스 */
+
+html {
+  font-family: "Pretendard", sans-serif;
+  font-weight: 400;
+  color: var(--default-black);
+}
+
+/* 페이지 최상위 컨테이너 */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: "Pretendard", sans-serif;
+  font-weight: 400;
+  color: var(--default-black);
+  background-color: var(--background-gray);
+}
+
+/* 페이지 헤더 영역 */
+.page-header {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  background-color: var(--dark-navy);
+  padding: 1rem;
+}
+
+/* 페이지 본문 영역 */
+.page-body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+.has-header {
+  flex-grow: 1;
+}
+
+/* 페이지 컴포넌트 컨테이너 */
+.section {
+  /* Box sizing */
+  box-sizing: border-box;
+
+  /* Layout */
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  padding: 48px;
+  gap: 32px;
+
+  /* Background & Border */
+  background: var(--default-white);
+  border: 1.036px solid var(--background-gray);
+  box-shadow: 0px 4.143px 4.143px var(--background-gray);
+  border-radius: 20.714px;
+}
+
+/* 페이지 컴포넌트 컨테이너 */
+.min-section {
+  /* Box sizing */
+  box-sizing: border-box;
+
+  /* Layout */
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+
+  /* Background & Border */
+  background: var(--default-white);
+  border: 1.036px solid var(--background-gray);
+  box-shadow: 0px 4.143px 4.143px var(--background-gray);
+  border-radius: 20.714px;
+}
+
+/* 아이콘 커스텀 스타일 */
+.icon-btn-white {
+  @apply hover:cursor-pointer;
+  &:active {
+    color: var(--police-yellow);
+  }
+  color: var(--default-white);
+  &:hover {
+    color: var(--police-yellow);
+  }
+}
+
+.icon-btn-black {
+  @apply hover:cursor-pointer;
+  &:active {
+    color: var(--police-yellow);
+  }
+  color: var(--default-white);
+  &:hover {
+    color: var(--police-yellow);
+  }
 }
