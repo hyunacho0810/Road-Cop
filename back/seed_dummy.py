@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from utils.auth import generate_cctv_token
+from app.utils.auth import create_cctv_token
 
 DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
@@ -152,7 +152,7 @@ with engine.begin() as conn:
         external_to_cctv_id[ek] = cid
 
         # 토큰 생성
-        token_data = generate_cctv_token(cid, station_id)
+        token_data = create_cctv_token(cid, station_id)
 
         # 토큰 업데이트
         conn.execute(

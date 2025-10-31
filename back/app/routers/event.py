@@ -1,3 +1,4 @@
+# app/routers/event.py
 from fastapi import APIRouter, HTTPException, Header, Depends
 from sqlalchemy.orm import Session
 import boto3
@@ -5,12 +6,22 @@ from datetime import datetime, timedelta, timezone
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile
-from app.schemas.event import CreateViolationRequest
 from app.utils.auth import verify_cctv_token
+from app.schemas.event import (
+    CreateViolationRequest,
+    CreateViolationResponse,
+    CreateViolationData,
+    UploadUrls,
+    UploadUrlInfo,
+    ViolationInfo,
+    CompleteUploadResponse,
+    CompleteUploadData
+)
 
 router = APIRouter(prefix="/api/v1/events", tags=["event"])
 
-@router.post("/violations", status_code=201)
+
+@router.post("/violations", status_code=201, response_model=CreateViolationResponse)
 async def create_violation_event(
     request: CreateViolationRequest,
     x_device_token: str = Header(..., alias="X-Device-Token"),
@@ -72,7 +83,6 @@ async def create_violation_event(
         type_fk=violation_type.id,
         license_plate=request.licensePlate,
         detected_at=detected_time,
-        confidenceScore=confidenceScore,
         status='uploading',  # 🔥 업로드 중 상태
         expiration_date=detected_time + timedelta(days=60),
         created_at=datetime.now(timezone.utc)
@@ -86,55 +96,41 @@ async def create_violation_event(
     s3_client = boto3.client('s3')
     bucket_name = 'traffic-violation-bucket'
     date_path = detected_time.strftime('%Y/%m/%d')
-    
+
     video_key = f"videos/{date_path}/event_{event_id}.mp4"
     scene_key = f"images/{date_path}/event_{event_id}_scene.jpg"
     plate_key = f"images/{date_path}/event_{event_id}_plate.jpg"
     car_key = f"images/{date_path}/event_{event_id}_car.jpg"
-    
+
     # 10. Pre-signed URL 생성 (1시간 유효)
-    video_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': video_key,
-            'ContentType': 'video/mp4',
-            'ContentLength': request.videoSize
-        },
-        ExpiresIn=3600
-    )
-    
-    scene_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': scene_key,
-            'ContentType': 'image/jpeg',
-            'ContentLength': request.sceneImageSize
-        },
-        ExpiresIn=3600
-    )
-    
-    plate_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': plate_key,
-            'ContentType': 'image/jpeg',
-            'ContentLength': request.licensePlateImageSize
-        },
-        ExpiresIn=3600
+    def create_presigned_url(key, content_length, content_type='image/jpeg'):
+        """Helper to generate presigned URLs with consistent parameters"""
+        return s3_client.generate_presigned_url(
+            'put_object',
+            Params={
+                'Bucket': bucket_name,
+                'Key': key,
+                'ContentType': content_type,
+                'ContentLength': content_length
+            },
+            ExpiresIn=3600
+        )
+
+    # Generate URLs using the helper function
+    video_upload_url = create_presigned_url(
+        video_key, request.videoSize, 'video/mp4'  # Override content type for video
     )
 
-    car_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': car_key,
-            'ContentType': 'image/jpeg',
-            'ContentLength': request.carImageSize
-        },
-        ExpiresIn=3600
+    scene_upload_url = create_presigned_url(
+        scene_key, request.sceneImageSize  # Use default 'image/jpeg' content type
+    )
+
+    plate_upload_url = create_presigned_url(
+        plate_key, request.licensePlateImageSize
+    )
+
+    car_upload_url = create_presigned_url(
+        car_key, request.carImageSize
     )
 
     # 11 . 미디어 파일 메타데이터 생성
@@ -176,49 +172,48 @@ async def create_violation_event(
     db.add_all(media_files)
     db.commit()
     
-    # 12. 응답
-    return {
-        "success": True,
-        "data": {
-            "eventId": event_id,
-            "status": "uploading",
-            "expiresAt": (datetime.now(timezone.utc) + timedelta(hours=1)).isoformat() + "Z",
-            "uploads": {
-                "video": {
-                    "uploadUrl": video_upload_url,
-                    "s3Key": video_key,
-                    "fileId": media_files[0].id,
-                    "expiresIn": 3600
-                },
-                "sceneImage": {
-                    "uploadUrl": scene_upload_url,
-                    "s3Key": scene_key,
-                    "fileId": media_files[1].id,
-                    "expiresIn": 3600
-                },
-                "licensePlateImage": {
-                    "uploadUrl": plate_upload_url,
-                    "s3Key": plate_key,
-                    "fileId": media_files[2].id,
-                    "expiresIn": 3600
-                },
-                "carImage": {
-                    "uploadUrl": car_upload_url,
-                    "s3Key": car_key,
-                    "fileId": media_files[3].id,
-                    "expiresIn": 3600
-                }
-            },
-            "violation": {
-                "type": violation_type.violation_name,
-                "fineAmount": violation_type.fine_amount
-            },
-            "createdAt": violation_event.created_at.isoformat() + "Z"
-        },
-        "timestamp": datetime.now(timezone.utc).isoformat() + "Z"
-    }
+    # 12. 응답 (스키마 사용)
+    return CreateViolationResponse(
+        success=True,
+        data=CreateViolationData(
+            eventId=event_id,
+            status="uploading",
+            expiresAt=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat() + "Z",
+            uploads=UploadUrls(
+                video=UploadUrlInfo(
+                    uploadUrl=video_upload_url,
+                    s3Key=video_key,
+                    fileId=media_files[0].id,
+                    expiresIn=3600
+                ),
+                sceneImage=UploadUrlInfo(
+                    uploadUrl=scene_upload_url,
+                    s3Key=scene_key,
+                    fileId=media_files[1].id,
+                    expiresIn=3600
+                ),
+                licensePlateImage=UploadUrlInfo(
+                    uploadUrl=plate_upload_url,
+                    s3Key=plate_key,
+                    fileId=media_files[2].id,
+                    expiresIn=3600
+                ),
+                carImage=UploadUrlInfo(
+                    uploadUrl=car_upload_url,
+                    s3Key=car_key,
+                    fileId=media_files[3].id,
+                    expiresIn=3600
+                )
+            ),
+            violation=ViolationInfo(
+                type=violation_type.violation_name,
+                fineAmount=violation_type.fine_amount
+            ),
+            createdAt=violation_event.created_at.isoformat() + "Z"
+        )
+    )
 
-@router.put("/violations/{event_id}/complete")
+@router.put("/violations/{event_id}")
 async def complete_upload(
     event_id: int,
     x_device_token: str = Header(..., alias="X-Device-Token"),
@@ -267,11 +262,10 @@ async def complete_upload(
         "violationType": event.violation_type.violation_name
     })
     
-    return {
-        "success": True,
-        "data": {
-            "eventId": event_id,
-            "status": "pending",
-            "updatedAt": event.updated_at.isoformat() + "Z"
-        }
-    }
+    return CompleteUploadResponse(
+        success=True,
+        data=CompleteUploadData(
+            eventId=event_id,
+            status="pending"
+        )
+    )
