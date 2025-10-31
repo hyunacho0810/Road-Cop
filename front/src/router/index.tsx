@@ -8,8 +8,10 @@ import { videoQRRoutes } from './routes/video-qr'
 import { lazy } from 'react'
 import withSuspense from '@/hoc/withSuspense'
 import OnboardingPage from '@/pages/onboarding/OnboardingPage'
-import Layout from '@/components/common/Layout'
+import Layout from '@/components/layouts/Layout'
 import Loading from '@/components/common/Loading'
+import AuthLayout from '@/components/features/auth/AuthLayout'
+import CommonPage from '@/pages/CommonPage'
 
 const ErrorPage = withSuspense(lazy(() => import('@/pages/Error')))
 const NotFoundPage = withSuspense(lazy(() => import('@/pages/NotFound')))
@@ -20,7 +22,6 @@ export const router = createBrowserRouter([
     element: <Layout />,
     children: [
       { index: true, element: <OnboardingPage /> }, 
-      ...authRoutes,
       ...dashboardRoutes,
       ...searchRoutes,
       ...videoQRRoutes,
@@ -28,6 +29,13 @@ export const router = createBrowserRouter([
       { path: '*', element: <NotFoundPage /> },
       // TODO: UI 작업용 임시 라우트 -> 구현 후 삭제 필요
       { path: 'loading', element: <Loading /> },
+      { path: 'common', element: <CommonPage /> },
+    ]
+  },
+  {
+    element: <AuthLayout />,
+    children: [
+      ...authRoutes,
     ]
   }
 ])
