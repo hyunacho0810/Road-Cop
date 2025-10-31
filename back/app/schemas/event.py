@@ -10,11 +10,8 @@ class CreateViolationRequest(BaseModel):
     violationTypeCode: str
     licensePlate: str
     detectedAt: str
-    latitude: float
-    longitude: float
-    confidence: Optional[float] = None
     videoSize: int
-    violationImageSize: int
+    sceneImageSize: int
     licensePlateImageSize: int
-    thumbnailImageSize: int
+    carImageSize: int
     metadata: Optional[dict] = None

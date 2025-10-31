@@ -2,21 +2,13 @@ from fastapi import APIRouter, HTTPException, Header, Depends
 from sqlalchemy.orm import Session
 import boto3
 from datetime import datetime, timedelta, timezone
-import hashlib
-import jwt
-from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
-import os
-from dotenv import load_dotenv
-
-load_dotenv()
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile
 from app.schemas.event import CreateViolationRequest
+from app.utils.auth import verify_cctv_token
 
 router = APIRouter(prefix="/api/v1/events", tags=["event"])
-
-SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 
 @router.post("/violations", status_code=201)
 async def create_violation_event(
@@ -34,17 +26,8 @@ async def create_violation_event(
     """
 
     # 1. 디바이스 토큰 검증
-    try:
-        payload = jwt.decode(x_device_token, SECRET_KEY, algorithms=["HS256"])
-        cctv_id = payload.get("cctv_id")
-
-        if not cctv_id:
-            raise HTTPException(status_code=401, detail="Invalid token: cctv_id missing")
-
-    except ExpiredSignatureError:
-        raise HTTPException(status_code=401, detail="토큰이 만료됐습니다.")
-    except InvalidTokenError:
-        raise HTTPException(status_code=401, detail="올바르지 않은 토큰입니다.")
+    payload = verify_cctv_token(x_device_token)
+    cctv_id = payload["cctv_id"]
 
     # 2. 토큰의 CCTV ID와 요청의 CCTV ID 일치 확인
     if cctv_id != request.cctvId:
@@ -89,6 +72,7 @@ async def create_violation_event(
         type_fk=violation_type.id,
         license_plate=request.licensePlate,
         detected_at=detected_time,
+        confidenceScore=confidenceScore,
         status='uploading',  # 🔥 업로드 중 상태
         expiration_date=detected_time + timedelta(days=60),
         created_at=datetime.now(timezone.utc)
@@ -106,7 +90,7 @@ async def create_violation_event(
     video_key = f"videos/{date_path}/event_{event_id}.mp4"
     scene_key = f"images/{date_path}/event_{event_id}_scene.jpg"
     plate_key = f"images/{date_path}/event_{event_id}_plate.jpg"
-    thumbnail_key = f"images/{date_path}/event_{event_id}_thumbnail.jpg"
+    car_key = f"images/{date_path}/event_{event_id}_car.jpg"
     
     # 10. Pre-signed URL 생성 (1시간 유효)
     video_upload_url = s3_client.generate_presigned_url(
@@ -126,7 +110,7 @@ async def create_violation_event(
             'Bucket': bucket_name,
             'Key': scene_key,
             'ContentType': 'image/jpeg',
-            'ContentLength': request.violationImageSize
+            'ContentLength': request.sceneImageSize
         },
         ExpiresIn=3600
     )
@@ -142,13 +126,13 @@ async def create_violation_event(
         ExpiresIn=3600
     )
 
-    thumbnail_upload_url = s3_client.generate_presigned_url(
+    car_upload_url = s3_client.generate_presigned_url(
         'put_object',
         Params={
             'Bucket': bucket_name,
-            'Key': thumbnail_key,
+            'Key': car_key,
             'ContentType': 'image/jpeg',
-            'ContentLength': request.thumbnailImageSize
+            'ContentLength': request.carImageSize
         },
         ExpiresIn=3600
     )
@@ -168,7 +152,7 @@ async def create_violation_event(
             file_type='violation_scene',
             file_path_s3=f"s3://{bucket_name}/{scene_key}",
             file_name=f"event_{event_id}_scene.jpg",
-            file_size=request.violationImageSize,
+            file_size=request.sceneImageSize,
             created_at=datetime.now(timezone.utc)
         ),
         MediaFile(
@@ -181,10 +165,10 @@ async def create_violation_event(
         ),
         MediaFile(
             event_fk=event_id,
-            file_type='thumbnail',
-            file_path_s3=f"s3://{bucket_name}/{thumbnail_key}",
-            file_name=f"event_{event_id}_thumbnail.jpg",
-            file_size=request.thumbnailImageSize,
+            file_type='car',
+            file_path_s3=f"s3://{bucket_name}/{car_key}",
+            file_name=f"event_{event_id}_car.jpg",
+            file_size=request.carImageSize,
             created_at=datetime.now(timezone.utc)
         )
     ]
@@ -206,7 +190,7 @@ async def create_violation_event(
                     "fileId": media_files[0].id,
                     "expiresIn": 3600
                 },
-                "violationImage": {
+                "sceneImage": {
                     "uploadUrl": scene_upload_url,
                     "s3Key": scene_key,
                     "fileId": media_files[1].id,
@@ -218,9 +202,9 @@ async def create_violation_event(
                     "fileId": media_files[2].id,
                     "expiresIn": 3600
                 },
-                "thumbnail": {
-                    "uploadUrl": thumbnail_upload_url,
-                    "s3Key": thumbnail_key,
+                "carImage": {
+                    "uploadUrl": car_upload_url,
+                    "s3Key": car_key,
                     "fileId": media_files[3].id,
                     "expiresIn": 3600
                 }
