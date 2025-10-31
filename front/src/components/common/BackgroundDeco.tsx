@@ -1,8 +1,8 @@
 interface BackgroundDecoProps {
-  type: 'full' | 'inside-bg'
+  type?: 'full' | 'inside-bg'
 }
 
-export default function BackgroundDeco( { type }: BackgroundDecoProps ) {
+export default function BackgroundDeco( { type = 'full' }: BackgroundDecoProps ) {
   return (
     <div className={`${type==='full' ? 'fixed inset-0' : 'absolute inset-0'} pointer-events-none overflow-hidden bg-dark-navy`}>
       {/* Top right corner decoration */}

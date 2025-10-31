@@ -274,10 +274,7 @@ html {
   /* Layout */
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  align-items: center;
   padding: 48px;
-  gap: 32px;
 
   /* Background & Border */
   background: var(--default-white);
