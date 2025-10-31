@@ -3,12 +3,20 @@ from sqlalchemy.orm import Session
 import boto3
 from datetime import datetime, timedelta, timezone
 import hashlib
+import jwt
+from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile
 from app.schemas.event import CreateViolationRequest
 
 router = APIRouter(prefix="/api/v1/events", tags=["event"])
+
+SECRET_KEY = os.getenv("JWT_SECRET_KEY")
 
 @router.post("/violations", status_code=201)
 async def create_violation_event(
@@ -24,27 +32,44 @@ async def create_violation_event(
     3. Pre-signed URL 생성
     4. 엣지 디바이스에 반환
     """
-    
+
     # 1. 디바이스 토큰 검증
-    # (생략)
-    
-    # 2. CCTV 조회
-    cctv = db.query(CCTV).filter(CCTV.id == request.cctvId).first()
-    if not cctv:
-        raise HTTPException(404, "CCTV를 찾을 수 없습니다.")
-    
-    # 3. 위반 유형 조회
+    try:
+        payload = jwt.decode(x_device_token, SECRET_KEY, algorithms=["HS256"])
+        cctv_id = payload.get("cctv_id")
+
+        if not cctv_id:
+            raise HTTPException(status_code=401, detail="Invalid token: cctv_id missing")
+
+    except ExpiredSignatureError:
+        raise HTTPException(status_code=401, detail="토큰이 만료됐습니다.")
+    except InvalidTokenError:
+        raise HTTPException(status_code=401, detail="올바르지 않은 토큰입니다.")
+
+    # 2. 토큰의 CCTV ID와 요청의 CCTV ID 일치 확인
+    if cctv_id != request.cctvId:
+        raise HTTPException(status_code=403, detail="Token CCTV ID mismatch")
+
+    # 3. DB에서 CCTV 존재 및 활성화 확인
+    cctv = db.query(CCTV).filter(CCTV.id == cctv_id).first()
+    if not cctv or not cctv.is_active:
+        raise HTTPException(status_code=404, detail="활성화된 CCTV를 찾을 수 없습니다.")
+
+    # 4. CCTV 마지막 통신 시각 업데이트
+    cctv.last_heartbeat = datetime.now(timezone.utc)
+
+    # 5. 위반 유형 조회
     violation_type = db.query(ViolationType).filter(
         ViolationType.code == request.violationTypeCode
     ).first()
     if not violation_type:
         raise HTTPException(404, "위반 유형을 찾을 수 없습니다.")
     
-    # 4. 파일 크기 검증
+    # 6. 파일 크기 검증
     if request.videoSize > 50 * 1024 * 1024:  # 50MB
         raise HTTPException(413, "영상 파일은 50MB 이하여야 합니다.")
     
-    # 5. 중복 체크 (2분 이내 동일 차량)
+    # 7. 중복 체크 (2분 이내 동일 차량)
     detected_time = datetime.fromisoformat(request.detectedAt.replace('Z', '+00:00'))
     time_threshold = detected_time - timedelta(minutes=2)
     
@@ -58,7 +83,7 @@ async def create_violation_event(
     if duplicate:
         raise HTTPException(409, "중복된 이벤트입니다.")
     
-    # 6. 위반 이벤트 생성 (status: 'uploading')
+    # 8. 위반 이벤트 생성 (status: 'uploading')
     violation_event = ViolationEvent(
         cctv_fk=request.cctvId,
         type_fk=violation_type.id,
@@ -73,7 +98,7 @@ async def create_violation_event(
     
     event_id = violation_event.id
     
-    # 7. S3 경로 생성
+    # 9. S3 경로 생성
     s3_client = boto3.client('s3')
     bucket_name = 'traffic-violation-bucket'
     date_path = detected_time.strftime('%Y/%m/%d')
@@ -82,7 +107,7 @@ async def create_violation_event(
     scene_key = f"images/{date_path}/event_{event_id}_scene.jpg"
     plate_key = f"images/{date_path}/event_{event_id}_plate.jpg"
     
-    # 8. Pre-signed URL 생성 (1시간 유효)
+    # 10. Pre-signed URL 생성 (1시간 유효)
     video_upload_url = s3_client.generate_presigned_url(
         'put_object',
         Params={
@@ -116,7 +141,7 @@ async def create_violation_event(
         ExpiresIn=3600
     )
     
-    # 9. 미디어 파일 메타데이터 생성
+    # 11 . 미디어 파일 메타데이터 생성
     media_files = [
         MediaFile(
             event_fk=event_id,
@@ -147,7 +172,7 @@ async def create_violation_event(
     db.add_all(media_files)
     db.commit()
     
-    # 10. 응답
+    # 12. 응답
     return {
         "success": True,
         "data": {
