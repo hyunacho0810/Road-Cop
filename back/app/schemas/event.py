@@ -16,4 +16,5 @@ class CreateViolationRequest(BaseModel):
     videoSize: int
     violationImageSize: int
     licensePlateImageSize: int
+    thumbnailImageSize: int
     metadata: Optional[dict] = None

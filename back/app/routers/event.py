@@ -106,6 +106,7 @@ async def create_violation_event(
     video_key = f"videos/{date_path}/event_{event_id}.mp4"
     scene_key = f"images/{date_path}/event_{event_id}_scene.jpg"
     plate_key = f"images/{date_path}/event_{event_id}_plate.jpg"
+    thumbnail_key = f"images/{date_path}/event_{event_id}_thumbnail.jpg"
     
     # 10. Pre-signed URL 생성 (1시간 유효)
     video_upload_url = s3_client.generate_presigned_url(
@@ -140,7 +141,18 @@ async def create_violation_event(
         },
         ExpiresIn=3600
     )
-    
+
+    thumbnail_upload_url = s3_client.generate_presigned_url(
+        'put_object',
+        Params={
+            'Bucket': bucket_name,
+            'Key': thumbnail_key,
+            'ContentType': 'image/jpeg',
+            'ContentLength': request.thumbnailImageSize
+        },
+        ExpiresIn=3600
+    )
+
     # 11 . 미디어 파일 메타데이터 생성
     media_files = [
         MediaFile(
@@ -165,6 +177,14 @@ async def create_violation_event(
             file_path_s3=f"s3://{bucket_name}/{plate_key}",
             file_name=f"event_{event_id}_plate.jpg",
             file_size=request.licensePlateImageSize,
+            created_at=datetime.now(timezone.utc)
+        ),
+        MediaFile(
+            event_fk=event_id,
+            file_type='thumbnail',
+            file_path_s3=f"s3://{bucket_name}/{thumbnail_key}",
+            file_name=f"event_{event_id}_thumbnail.jpg",
+            file_size=request.thumbnailImageSize,
             created_at=datetime.now(timezone.utc)
         )
     ]
@@ -196,6 +216,12 @@ async def create_violation_event(
                     "uploadUrl": plate_upload_url,
                     "s3Key": plate_key,
                     "fileId": media_files[2].id,
+                    "expiresIn": 3600
+                },
+                "thumbnail": {
+                    "uploadUrl": thumbnail_upload_url,
+                    "s3Key": thumbnail_key,
+                    "fileId": media_files[3].id,
                     "expiresIn": 3600
                 }
             },
