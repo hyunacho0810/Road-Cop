@@ -144,6 +144,7 @@ with engine.begin() as conn:
                     x_coord=x,
                     y_coord=y,
                     address=addr,
+                    is_active=True,
                 ).returning(cctv.c.id)
             )
             cid = r.scalar_one()

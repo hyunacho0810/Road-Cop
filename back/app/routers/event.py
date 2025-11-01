@@ -83,7 +83,7 @@ async def create_violation_event(
         type_fk=violation_type.id,
         license_plate=request.licensePlate,
         detected_at=detected_time,
-        status='uploading',  # 🔥 업로드 중 상태
+        status='uploading',
         expiration_date=detected_time + timedelta(days=60),
         created_at=datetime.now(timezone.utc)
     )
@@ -93,7 +93,7 @@ async def create_violation_event(
     event_id = violation_event.id
     
     # 9. S3 경로 생성
-    s3_client = boto3.client('s3')
+    s3_client = boto3.client('s3', region_name='ap-northeast-2')
     bucket_name = 'traffic-violation-bucket'
     date_path = detected_time.strftime('%Y/%m/%d')
 
@@ -233,7 +233,7 @@ async def complete_upload(
     
     # S3 파일 존재 확인 (선택적)
     media_files = db.query(MediaFile).filter(MediaFile.event_fk == event_id).all()
-    s3_client = boto3.client('s3')
+    s3_client = boto3.client('s3', region_name='ap-northeast-2')
     
     for media in media_files:
         s3_path = media.file_path_s3
