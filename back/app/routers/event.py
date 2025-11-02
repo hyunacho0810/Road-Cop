@@ -18,7 +18,7 @@ from app.schemas.event import (
     CompleteUploadData
 )
 
-router = APIRouter(prefix="/api/v1/events", tags=["event"])
+router = APIRouter(prefix="/api/v1/events", tags=["events"])
 
 
 @router.post("/violations", status_code=201, response_model=CreateViolationResponse)

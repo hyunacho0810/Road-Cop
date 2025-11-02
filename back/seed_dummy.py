@@ -222,6 +222,7 @@ with engine.begin() as conn:
     # 7) video_qr: notice 만들 이벤트(E1,E2,E4)용 QR (PK 충돌시 무시)
     # ----------------------------------------
     qr_defs = [
+        # TODO token 랜덤화 필요
         {"qr_token": "QR-VID-001", "qr_url": "https://example.com/qr/QR-VID-001"},
         {"qr_token": "QR-VID-002", "qr_url": "https://example.com/qr/QR-VID-002"},
         {"qr_token": "QR-VID-004", "qr_url": "https://example.com/qr/QR-VID-004"},
