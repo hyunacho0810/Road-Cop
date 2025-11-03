@@ -83,7 +83,7 @@ class MediaFile(Base):
     __table_args__ = {"comment": "비정상주행 관련 영상/이미지 파일 정보"}
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
-    event_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
+    violation_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
     # 파일 타입 종류: [VIDEO / PLATE_IMG / CAR_IMG / SCENE_IMG]
     file_type = Column(String(20), nullable=False, comment="파일 타입")
     file_path_s3 = Column(String(500), nullable=False, comment="S3에 저장된 파일 경로")
@@ -120,7 +120,7 @@ class Notice(Base):
     __table_args__ = {"comment": "비정상주행 이벤트를 기반으로 발급되는 고지서 정보"}
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
-    event_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
+    violation_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
     station_fk = Column(Integer, ForeignKey("police_station.id"), comment="경찰서 FK")
     car_fk = Column(String(20), ForeignKey("car_info.id"), comment="차량번호 FK")
     qr_fk = Column(String(20), ForeignKey("video_qr.qr_token"), comment="QR코드 고유 토큰 FK")

@@ -201,7 +201,7 @@ with engine.begin() as conn:
     media_rows = []
     for tag, ev_id in tag_to_event_id.items():
         media_rows.append({
-            "event_fk": ev_id,
+            "violation_fk": ev_id,
             "file_type": "video",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/video.mp4",
             "file_name": f"{tag}_video.mp4",
@@ -209,7 +209,7 @@ with engine.begin() as conn:
             "created_at": func.now(),
         })
         media_rows.append({
-            "event_fk": ev_id,
+            "violation_fk": ev_id,
             "file_type": "image",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/image.jpg",
             "file_name": f"{tag}_image.jpg",
@@ -251,9 +251,9 @@ with engine.begin() as conn:
     succeed_event_ids = []
     for tag, qr_token, notice_no in notice_plan:
         ev_id = tag_to_event_id[tag]
-        # 이미 같은 event_fk로 notice가 있으면 스킵
+        # 이미 같은 violation_fk로 notice가 있으면 스킵
         exists_notice = conn.execute(
-            select(notice.c.id).where(and_(notice.c.event_fk == ev_id))
+            select(notice.c.id).where(and_(notice.c.violation_fk == ev_id))
         ).first()
         if exists_notice:
             succeed_event_ids.append(ev_id)
@@ -288,7 +288,7 @@ with engine.begin() as conn:
         conn.execute(
             insert(notice).values(
                 station_fk=station_id,
-                event_fk=ev_id,
+                violation_fk=ev_id,
                 car_fk=plate,              # car_info.id(=번호판)
                 qr_fk=qr_token,
                 notice_number=notice_no,
