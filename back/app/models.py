@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, String, Text, Numeric, JSON, TIMESTAMP, func, DATE
+from sqlalchemy import Column, ForeignKey, Integer, String, Text, Numeric, JSON, TIMESTAMP, func, DATE, Boolean
 from sqlalchemy.orm import relationship
 
 # database 에서 생성한 Base 클래스 불러오기
@@ -35,6 +35,12 @@ class CCTV(Base):
     x_coord = Column(Numeric(12, 8), nullable=False, comment="X좌표")
     y_coord = Column(Numeric(12, 8), nullable=False, comment="Y좌표")
     address = Column(String(255), comment="CCTV 실제 주소")
+
+    # 엣지 디바이스 통신 인증용
+    device_token = Column(String(500), comment="현재 활성화된 JWT 토큰")
+    token_issued_at = Column(TIMESTAMP, comment="토큰 발급 시각")
+    last_heartbeat = Column(TIMESTAMP, comment="마지막 통신 시각")
+    is_active = Column(Boolean, default=True, comment="디바이스 활성화 상태")
 
     # 다른 테이블과의 관계 생성
     police_station = relationship("PoliceStation", backref="cctv")
@@ -78,7 +84,7 @@ class MediaFile(Base):
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
     event_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
-    # 파일 타입 종류: [VIDEO / PLATE_IMG / CAR_IMG / THUMBNAIL_IMG]
+    # 파일 타입 종류: [VIDEO / PLATE_IMG / CAR_IMG / SCENE_IMG]
     file_type = Column(String(20), nullable=False, comment="파일 타입")
     file_path_s3 = Column(String(500), nullable=False, comment="S3에 저장된 파일 경로")
     file_name = Column(String(255), nullable=False, comment="S3에 저장된 파일 이름")
