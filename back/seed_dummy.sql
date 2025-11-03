@@ -1,3 +1,13 @@
+-- Delete all existing data from tables in reverse dependency order
+DELETE FROM media_file;
+DELETE FROM video_qr;
+DELETE FROM violation_event;
+DELETE FROM cctv;
+DELETE FROM car_info;
+DELETE FROM violation_type;
+DELETE FROM police_station;
+
+-- Begin inserting dummy data
 -- police_station: 강남경찰서 없으면 추가
 INSERT INTO police_station
   (station_code, password, station_name, allowed_ip_range, address, boundary_polygon, created_at, updated_at)

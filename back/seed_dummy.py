@@ -39,6 +39,21 @@ with engine.begin() as conn:
     notice: Table = md.tables["notice"]
     video_qr: Table = md.tables["video_qr"]
 
+    # --- 기존 데이터 삭제 (순서 중요: 외래 키 제약조건 고려) ---
+    print("🗑️ 기존 데이터 삭제 중...")
+
+    # 삭제 순서: 외래 키 제약조건을 고려하여 자식 테이블부터 삭제
+    conn.execute(notice.delete())
+    conn.execute(media_file.delete())
+    conn.execute(violation_event.delete())
+    conn.execute(video_qr.delete())
+    conn.execute(cctv.delete())
+    conn.execute(car_info.delete())
+    conn.execute(violation_type.delete())
+    conn.execute(police_station.delete())
+
+    print("✅ 기존 데이터 삭제 완료!")
+
     now = datetime.now(timezone.utc)
 
     # -----------------------------
