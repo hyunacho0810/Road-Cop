@@ -1,3 +1,13 @@
+-- Delete all existing data from tables in reverse dependency order
+DELETE FROM media_file;
+DELETE FROM video_qr;
+DELETE FROM violation_event;
+DELETE FROM cctv;
+DELETE FROM car_info;
+DELETE FROM violation_type;
+DELETE FROM police_station;
+
+-- Begin inserting dummy data
 -- police_station: 강남경찰서 없으면 추가
 INSERT INTO police_station
   (station_code, password, station_name, allowed_ip_range, address, boundary_polygon, created_at, updated_at)
@@ -69,7 +79,7 @@ VALUES
   ((SELECT id FROM t_congested),  (SELECT id FROM c1), '90마5678', NOW(), 'pending', (NOW()+INTERVAL '60 days')::date, NOW(), NOW());
 
 -- media_file: 각 이벤트에 video, image 1개씩 추가
-INSERT INTO media_file (event_fk, file_type, file_path_s3, file_name, file_size, created_at)
+INSERT INTO media_file (violation_fk, file_type, file_path_s3, file_name, file_size, created_at)
 SELECT id,
        'video',
        format('s3://demo-bucket/events/%s/video.mp4', id),
@@ -79,7 +89,7 @@ SELECT id,
 FROM violation_event
 WHERE license_plate IN ('12가3456','34나5678','56다7890','78라1234','90마5678');
 
-INSERT INTO media_file (event_fk, file_type, file_path_s3, file_name, file_size, created_at)
+INSERT INTO media_file (violation_fk, file_type, file_path_s3, file_name, file_size, created_at)
 SELECT id,
        'image',
        format('s3://demo-bucket/events/%s/image.jpg', id),

@@ -5,17 +5,19 @@
 #   python seed_dummy_postgres.py
 
 from __future__ import annotations
+from datetime import datetime, timedelta, date, timezone
+from typing import Any, Dict
 import os
 from dotenv import load_dotenv
-from datetime import datetime, timedelta, date
-from typing import Any, Dict
+load_dotenv()
 
 from sqlalchemy import (
     create_engine, MetaData, Table, select, insert, update, func, and_, literal_column
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-load_dotenv()
+from app.utils.auth import create_cctv_token
+
 DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
 if not DATABASE_URL:
@@ -37,7 +39,22 @@ with engine.begin() as conn:
     notice: Table = md.tables["notice"]
     video_qr: Table = md.tables["video_qr"]
 
-    now = datetime.utcnow()
+    # --- 기존 데이터 삭제 (순서 중요: 외래 키 제약조건 고려) ---
+    print("🗑️ 기존 데이터 삭제 중...")
+
+    # 삭제 순서: 외래 키 제약조건을 고려하여 자식 테이블부터 삭제
+    conn.execute(notice.delete())
+    conn.execute(media_file.delete())
+    conn.execute(violation_event.delete())
+    conn.execute(video_qr.delete())
+    conn.execute(cctv.delete())
+    conn.execute(car_info.delete())
+    conn.execute(violation_type.delete())
+    conn.execute(police_station.delete())
+
+    print("✅ 기존 데이터 삭제 완료!")
+
+    now = datetime.now(timezone.utc)
 
     # -----------------------------
     # 1) police_station: 강남경찰서 1건 확보
@@ -113,14 +130,14 @@ with engine.begin() as conn:
         {"id": "56다7890", "car_type": "승용차", "name": "김진효", "address": "서울특별시 강남구 역삼동 987-65", "phone_number": "01034567890"},
         {"id": "78라1234", "car_type": "승용차", "name": "이상민", "address": "서울특별시 강남구 역삼동 432-10", "phone_number": "01045678901"},
         {"id": "90마5678", "car_type": "승용차", "name": "이상용", "address": "서울특별시 강남구 역삼동 192-83", "phone_number": "01056789012"},
-        {"id": "90마5678", "car_type": "승용차", "name": "조현아", "address": "서울특별시 강남구 역삼동 746-50", "phone_number": "01056789012"},
+        {"id": "01바9101", "car_type": "승용차", "name": "조현아", "address": "서울특별시 강남구 역삼동 746-50", "phone_number": "01056789012"},
     ]
     conn.execute(
         pg_insert(car_info).values(cars).on_conflict_do_nothing(index_elements=[car_info.c.id])
     )
 
     # --------------------------------
-    # 4) cctv: 3대 (external_key로 존재 여부 확인)
+    # 4) cctv: 3대
     # --------------------------------
     cctv_defs = [
         ("CCTV-GL-001", "강남대로 CCTV 1", 127.02760000, 37.49790000, "서울 강남구 강남대로 1"),
@@ -142,6 +159,7 @@ with engine.begin() as conn:
                     x_coord=x,
                     y_coord=y,
                     address=addr,
+                    is_active=True,
                 ).returning(cctv.c.id)
             )
             cid = r.scalar_one()
@@ -149,11 +167,22 @@ with engine.begin() as conn:
             cid = row.id
         external_to_cctv_id[ek] = cid
 
+        # 토큰 생성
+        token_data = create_cctv_token(cid, station_id)
+
+        # 토큰 업데이트
+        conn.execute(
+            update(cctv).where(cctv.c.id == cid).values(
+                device_token=token_data["token"],
+                token_issued_at=token_data["issued_at"],
+                last_heartbeat=token_data["issued_at"]
+            )
+        )
     # ----------------------------------------
     # 5) violation_event: 5건 (E1,E2,E4 → notice 대상 / E3,E5 → 미생성)
     # ----------------------------------------
     # 이벤트 메타(어떤 위반/어느 CCTV/어떤 차량/감지시각)
-    detected_now = datetime.utcnow()
+    detected_now = datetime.now(timezone.utc)
     ev_defs = [
         # tag,          code,                    cctv_external, plate,   detected_at offset (days)
         ("E1", "NO_TURN_SIGNAL",          "CCTV-GL-001", "12가3456", detected_now - timedelta(days=2)),
@@ -187,7 +216,7 @@ with engine.begin() as conn:
     media_rows = []
     for tag, ev_id in tag_to_event_id.items():
         media_rows.append({
-            "event_fk": ev_id,
+            "violation_fk": ev_id,
             "file_type": "video",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/video.mp4",
             "file_name": f"{tag}_video.mp4",
@@ -195,7 +224,7 @@ with engine.begin() as conn:
             "created_at": func.now(),
         })
         media_rows.append({
-            "event_fk": ev_id,
+            "violation_fk": ev_id,
             "file_type": "image",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/image.jpg",
             "file_name": f"{tag}_image.jpg",
@@ -208,6 +237,7 @@ with engine.begin() as conn:
     # 7) video_qr: notice 만들 이벤트(E1,E2,E4)용 QR (PK 충돌시 무시)
     # ----------------------------------------
     qr_defs = [
+        # TODO token 랜덤화 필요
         {"qr_token": "QR-VID-001", "qr_url": "https://example.com/qr/QR-VID-001"},
         {"qr_token": "QR-VID-002", "qr_url": "https://example.com/qr/QR-VID-002"},
         {"qr_token": "QR-VID-004", "qr_url": "https://example.com/qr/QR-VID-004"},
@@ -218,7 +248,7 @@ with engine.begin() as conn:
             .values(
                 qr_token=qr["qr_token"],
                 qr_url=qr["qr_url"],
-                expires_at=datetime.utcnow() + timedelta(days=30),
+                expires_at=datetime.now(timezone.utc) + timedelta(days=30),
                 created_at=func.now(),
             )
             .on_conflict_do_nothing(index_elements=[video_qr.c.qr_token])
@@ -236,9 +266,9 @@ with engine.begin() as conn:
     succeed_event_ids = []
     for tag, qr_token, notice_no in notice_plan:
         ev_id = tag_to_event_id[tag]
-        # 이미 같은 event_fk로 notice가 있으면 스킵
+        # 이미 같은 violation_fk로 notice가 있으면 스킵
         exists_notice = conn.execute(
-            select(notice.c.id).where(and_(notice.c.event_fk == ev_id))
+            select(notice.c.id).where(and_(notice.c.violation_fk == ev_id))
         ).first()
         if exists_notice:
             succeed_event_ids.append(ev_id)
@@ -264,7 +294,7 @@ with engine.begin() as conn:
                 .values(
                     qr_token=qr_token,
                     qr_url=f"https://example.com/qr/{qr_token}",
-                    expires_at=datetime.utcnow() + timedelta(days=30),
+                    expires_at=datetime.now(timezone.utc) + timedelta(days=30),
                     created_at=func.now(),
                 )
                 .on_conflict_do_nothing(index_elements=[video_qr.c.qr_token])
@@ -273,13 +303,13 @@ with engine.begin() as conn:
         conn.execute(
             insert(notice).values(
                 station_fk=station_id,
-                event_fk=ev_id,
+                violation_fk=ev_id,
                 car_fk=plate,              # car_info.id(=번호판)
                 qr_fk=qr_token,
                 notice_number=notice_no,
-                due_date=datetime.utcnow() + timedelta(days=30),
+                due_date=datetime.now(timezone.utc) + timedelta(days=30),
                 created_at=func.now(),
-                expires_at=datetime.utcnow() + timedelta(days=90),
+                expires_at=datetime.now(timezone.utc) + timedelta(days=90),
             )
         )
         succeed_event_ids.append(ev_id)

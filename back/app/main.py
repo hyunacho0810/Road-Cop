@@ -9,6 +9,7 @@ import uvicorn
 from app.routers import auth
 from app.routers import event
 from app.routers import dashboard, stream, ws_dashboard
+from app.routers import notice
 
 # DB 파일에 테이블 존재하지 않을 시 바로 생성
 models.Base.metadata.create_all(bind=engine)
@@ -33,6 +34,7 @@ app.include_router(event.router)
 app.include_router(dashboard.router)
 app.include_router(stream.router)
 app.include_router(ws_dashboard.router)
+app.include_router(notice.router)
 
 @app.get("/hello")
 def hello():

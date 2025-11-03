@@ -199,4 +199,8 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
+# migrations/versions 안의 파일들은 무시하되 .gitkeep은 유지
+migrations/versions/*
+!migrations/versions/.gitkeep
+
 # End of https://www.toptal.com/developers/gitignore/api/windows,python
