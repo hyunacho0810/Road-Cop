@@ -3,12 +3,16 @@ from fastapi import APIRouter, Depends, HTTPException, Path
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.deps.auth import get_current_station, CurrentStation
+from app.utils.get_station import get_current_station, CurrentStation
 from app.schemas.dashboard import (
-    DashboardMainResponse, CctvDetailResponse, CctvItem, TypeCount
+    DashboardMainResponse, DashboardData, CctvDetailResponse, CctvItem, TypeCount, DashboardResult
 )
-from app.services.aggregation import station_meta_and_cctvs, station_today, cctv_today
-from app.models import CCTV
+
+from app.models import CCTV, PoliceStation
+from decimal import Decimal
+
+def _decimal_to_float(v):
+    return float(v) if isinstance(v, Decimal) else v
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
@@ -17,36 +21,31 @@ def get_dashboard_main(
     me: CurrentStation = Depends(get_current_station),
     db: Session = Depends(get_db),
 ):
-    st, cctvs_rows = station_meta_and_cctvs(db, me.id)
+    st = db.get(PoliceStation, me.id)
     if not st:
-        raise HTTPException(status_code=404, detail="PoliceStation not found")
-
-    total, by_type = station_today(db, me.id)
-
+        raise HTTPException(status_code=404, detail="요청한 경찰서 코드 데이터를 찾을 수 없습니다.")
+    rows = (
+        db.query(CCTV.id, CCTV.cctv_name, CCTV.x_coord, CCTV.y_coord, CCTV.external_kind, CCTV.external_key,
+                 CCTV.address)
+        .filter(CCTV.station_fk == me.id)
+        .all()
+        )
+    cctvs_rows = [
+        {
+            "id": r[0],
+            "name": r[1],
+            "x_coord": _decimal_to_float(r[2]),
+            "y_coord": _decimal_to_float(r[3]),
+            "external_kind": r[4],
+            "external_key": r[5],
+            "address": r[6],
+        } for r in rows
+    ]
     cctvs = [CctvItem(**row) for row in cctvs_rows]
     return DashboardMainResponse(
-        stationId=st.id,
-        stationName=st.station_name,
-        boundaryPolygon=st.boundary_polygon,
-        cctvs=cctvs,
-        todayTotal=total,
-        todayByType=[TypeCount(**x) for x in by_type],
-    )
-
-@router.get("/{cctvId}", response_model=CctvDetailResponse)
-def get_cctv_detail(
-    cctvId: int = Path(...),
-    me: CurrentStation = Depends(get_current_station),
-    db: Session = Depends(get_db),
-):
-    c = db.get(CCTV, cctvId)
-    if not c or c.station_fk != me.id:
-        # 존재하지 않거나 타 관할이면 같은 메시지로 흐림 처리
-        raise HTTPException(status_code=404, detail="CCTV not found")
-
-    total, by_type = cctv_today(db, cctvId)
-    return CctvDetailResponse(
-        cctvId=cctvId,
-        todayTotal=total,
-        todayByType=[TypeCount(**x) for x in by_type],
+        data=DashboardData(
+            result=DashboardResult(
+                items=cctvs,
+            )
+        )
     )

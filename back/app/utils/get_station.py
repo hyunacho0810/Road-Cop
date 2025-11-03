@@ -1,6 +1,5 @@
 from __future__ import annotations
 import os
-from typing import Annotated
 import jwt
 from jwt import InvalidTokenError, ExpiredSignatureError
 from fastapi import Depends, HTTPException, status
@@ -24,12 +23,12 @@ def _decode_access_token(token: str) -> dict:
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         if payload.get("type") != "access":
-            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token type")
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="토큰 타입이 잘못되었습니다.")
         return payload
     except ExpiredSignatureError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Access token expired")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="액세스 토큰이 만료되었습니다.")
     except InvalidTokenError:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid access token")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="유효하지 않은 액세스 토큰입니다.")
 
 def get_current_station(
     creds: HTTPAuthorizationCredentials = Depends(security),
