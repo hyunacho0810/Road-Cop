@@ -5,10 +5,10 @@ from sqlalchemy import func, select, and_, outerjoin
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.utils.ws_manager import ws_manager
 from app.utils.timebox import today_range_kst_to_utc
 from typing import List, Tuple, Dict, Any
 from app.models import ViolationType, ViolationEvent, CCTV
+from app.utils.ws_manager import ws_manager
 
 router = APIRouter(prefix="/api/v1/ws", tags=["websocket"])
 SECRET_KEY = os.getenv("JWT_SECRET_KEY")
@@ -159,10 +159,10 @@ async def dashboard_ws(
         response = station_snapshot(db, station_id)
 
         await websocket.send_json({
-            "type": "aggregate_snapshot",
+            "type": "data",
             "payload": response,
         })
-        await websocket.send_json({"type": "server_notice", "payload": {"message": "connected"}})
+        await websocket.send_json({"type": "server", "payload": {"message": "connected"}})
     except Exception as e:
         # 스냅샷 에러 시에도 연결은 유지
         await websocket.send_json({"type": "server", "payload": {"message": str(e)}})
