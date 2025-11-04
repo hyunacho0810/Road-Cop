@@ -190,6 +190,18 @@ async def create_violation_event(
     
     db.add_all(media_files)
     db.commit()
+
+    # CCTV에 해당하는 경찰서 ID로 열린 WebSocket 세션에 브로드캐스트
+    from app.utils.ws_manager import ws_manager  # 파일 상단으로 올려도 됨
+
+    await ws_manager.broadcast_event(
+        station_id=cctv.station_fk,  # relationship 있어야 함
+        payload={
+            "cctvId": violation_event.cctv_fk,
+            "typeCode": violation_type.code,
+            "typeName": violation_type.violation_name
+        }
+    )
     
     # 12. 응답 (스키마 사용)
     return CreateViolationResponse(
@@ -282,11 +294,11 @@ async def complete_upload(
     db.commit()
     
     # WebSocket 실시간 알림
-    await broadcast_new_event(event.cctv.station_fk, {
-        "violationId": violation_id,
-        "licensePlate": event.license_plate,
-        "violationType": event.violation_type.violation_name
-    })
+    # await broadcast_new_event(event.cctv.station_fk, {
+    #     "violationId": violation_id,
+    #     "licensePlate": event.license_plate,
+    #     "violationType": event.violation_type.violation_name
+    # })
     
     return CompleteUploadResponse(
         success=True,

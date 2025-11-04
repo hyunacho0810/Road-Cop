@@ -5,7 +5,7 @@ from sqlalchemy import func, select, and_, outerjoin
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.utils.timebox import today_range_kst_to_utc
+from app.utils.timebox import today_range
 from typing import List, Tuple, Dict, Any
 from app.models import ViolationType, ViolationEvent, CCTV
 from app.utils.ws_manager import ws_manager
@@ -28,7 +28,7 @@ def station_snapshot(db: Session, station_id: int) -> Dict[str, Any]:
       }
     }
     """
-    start_utc, end_utc = today_range_kst_to_utc()
+    start_utc, end_utc = today_range()
 
     # ---------- (1) 이 station의 오늘 전체 이벤트 수 ----------
     station_total_stmt = (
