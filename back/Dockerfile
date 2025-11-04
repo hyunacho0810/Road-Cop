@@ -1,5 +1,5 @@
 # FastAPI Production Dockerfile
-FROM python:3.11-slim
+FROM python:3.9-slim
 
 # 작업 디렉토리 설정
 WORKDIR /app
