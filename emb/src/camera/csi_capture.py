@@ -45,9 +45,9 @@ class CsiCapture:
         # appsink에서 sync=false, drop=true로 지연 축적 방지
         pipeline = (
             f"nvarguscamerasrc {src_opts} ! "
-            f"video/x-raw(memory:NVMM), width={w}, height={h}, framerate={fps}/1, format=NV12 ! "
-            f"nvvidconv flip-method={flip} ! video/x-raw, format=BGRx ! "
-            f"videoconvert ! video/x-raw, format=BGR ! "
+            f"video/x-raw(memory:NVMM),width={w},height={h},framerate={fps}/1,format=NV12 ! "
+            f"nvvidconv flip-method={flip} ! video/x-raw,format=BGRx ! "
+            f"videoconvert ! video/x-raw,format=BGR ! "
             f"appsink sync=false drop=true max-buffers=1"
         )
         return pipeline
