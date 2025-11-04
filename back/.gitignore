@@ -199,9 +199,8 @@ $RECYCLE.BIN/
 # Windows shortcuts
 *.lnk
 
-# End of https://www.toptal.com/developers/gitignore/api/windows,python
+# migrations/versions 안의 파일들은 무시하되 .gitkeep은 유지
+migrations/versions/*
+!migrations/versions/.gitkeep
 
-# 로컬 sqlite db 파일
-migrations
-alembic.ini
-roadcop.db
+# End of https://www.toptal.com/developers/gitignore/api/windows,python
