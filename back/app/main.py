@@ -11,7 +11,7 @@ from app.routers import violations
 from app.routers import notices
 
 # DB 파일에 테이블 존재하지 않을 시 바로 생성
-models.Base.metadata.create_all(bind=engine)
+models.Base.metadata.create_all(bind=engine, checkfirst=True)
 app = FastAPI()
 
 origins = [
