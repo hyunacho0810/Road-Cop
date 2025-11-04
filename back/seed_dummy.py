@@ -18,7 +18,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 
 from app.utils.auth_utils import create_cctv_token
 
-DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
+DATABASE_URL = os.getenv("DATABASE_URL")
 
 if not DATABASE_URL:
     raise SystemExit("환경변수 DATABASE_URL(postgresql+psycopg2://...)을 설정하세요.")

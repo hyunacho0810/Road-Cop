@@ -13,7 +13,7 @@ from dotenv import load_dotenv
 config = context.config
 BASE_DIR = os.path.abspath(os.path.dirname(__file__)) # get current env.py path
 load_dotenv(os.path.join(BASE_DIR, '../', '.env')) # full path to .env
-DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
+DATABASE_URL = os.getenv("DATABASE_URL")
 config.set_main_option("sqlalchemy.url", DATABASE_URL)
 
 # Interpret the config file for Python logging.
