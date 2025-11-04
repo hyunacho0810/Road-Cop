@@ -292,14 +292,7 @@ async def complete_upload(
     event.status = 'pending'
     event.updated_at = datetime.now(timezone.utc)
     db.commit()
-    
-    # WebSocket 실시간 알림
-    # await broadcast_new_event(event.cctv.station_fk, {
-    #     "violationId": violation_id,
-    #     "licensePlate": event.license_plate,
-    #     "violationType": event.violation_type.violation_name
-    # })
-    
+
     return CompleteUploadResponse(
         success=True,
         data=CompleteUploadData(
