@@ -39,7 +39,7 @@ async def login(
 
     # 2. 로그인 정보 검증
     police_station = db.query(PoliceStation).filter(
-        PoliceStation.station_code == login_data.stationCode
+        PoliceStation.station_code == login_data.station_code
     ).first()
 
     if not police_station or not verify_password(login_data.password, police_station.password):
