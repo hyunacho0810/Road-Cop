@@ -16,7 +16,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.utils.auth import create_cctv_token
+from app.utils.auth_utils import create_cctv_token
 
 DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
@@ -217,7 +217,7 @@ with engine.begin() as conn:
     for tag, ev_id in tag_to_event_id.items():
         media_rows.append({
             "violation_fk": ev_id,
-            "file_type": "video",
+            "file_type": "VIDEO",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/video.mp4",
             "file_name": f"{tag}_video.mp4",
             "file_size": 25_000_000,
@@ -225,7 +225,7 @@ with engine.begin() as conn:
         })
         media_rows.append({
             "violation_fk": ev_id,
-            "file_type": "image",
+            "file_type": "IMAGE",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/image.jpg",
             "file_name": f"{tag}_image.jpg",
             "file_size": 2_000_000,

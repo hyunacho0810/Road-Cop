@@ -2,47 +2,47 @@
 인증 API 스키마 (Pydantic models)
 """
 from typing import Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
+from app.schemas.base_schema import BaseSchema, ErrorDetail, ErrorResponse
 
-
-class LoginRequest(BaseModel):
+class LoginRequest(BaseSchema):
     """로그인 요청 스키마"""
-    stationCode: str = Field(..., description="경찰서 코드")
+    station_code: str = Field(..., description="경찰서 코드")
     password: str = Field(..., description="비밀번호")
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "stationCode": "RC-1810357-12345",
                 "password": "gangnam"
             }
         }
+    )
 
-
-class StationInfo(BaseModel):
+class StationInfo(BaseSchema):
     """경찰서 정보"""
-    stationId: int
-    stationCode: str
-    stationName: str
+    station_id: int
+    station_code: str
+    station_name: str
     address: str
     boundary: Optional[dict] = None
 
 
-class LoginData(BaseModel):
+class LoginData(BaseSchema):
     """로그인 응답 데이터"""
-    accessToken: str
-    refreshToken: str
-    tokenType: str = "Bearer"
-    expiresIn: int
+    access_token: str
+    refresh_token: str
+    token_type: str = "Bearer"
+    expires_in: str
     station: StationInfo
 
 
-class LoginResponse(BaseModel):
+class LoginResponse(BaseSchema):
     """로그인 응답"""
     success: bool = True
     data: LoginData
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "success": True,
@@ -72,18 +72,19 @@ class LoginResponse(BaseModel):
                 }
             }
         }
+    )
 
-class LogoutData(BaseModel):
+class LogoutData(BaseSchema):
     """로그아웃 응답 데이터"""
     message: str
 
 
-class LogoutResponse(BaseModel):
+class LogoutResponse(BaseSchema):
     """로그아웃 응답"""
     success: bool = True
     data: LogoutData
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "success": True,
@@ -92,27 +93,4 @@ class LogoutResponse(BaseModel):
                 }
             }
         }
-
-class ErrorDetail(BaseModel):
-    """에러 상세"""
-    code: str
-    message: str
-    details: Optional[dict] = None
-
-
-class ErrorResponse(BaseModel):
-    """에러 응답"""
-    success: bool = False
-    error: ErrorDetail
-
-    class Config:
-        json_schema_extra = {
-            "example": {
-                "success": False,
-                "error": {
-                    "code": "AUTH_FAILED",
-                    "message": "경찰서 코드 또는 비밀번호가 올바르지 않습니다.",
-                    "details": None
-                }
-            }
-        }
+    )

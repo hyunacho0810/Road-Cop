@@ -1,4 +1,4 @@
-# app/routers/get_station.py
+# app/routers/auth.py
 from datetime import timedelta
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
@@ -7,8 +7,9 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import PoliceStation
 from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse
+from app.schemas.base_schema import ErrorResponse
 from app.utils.ip_utils import get_client_ip, is_ip_in_range
-from app.utils.auth import (
+from app.utils.auth_utils import (
     verify_password,
     create_access_token,
     create_refresh_token,
@@ -19,7 +20,14 @@ router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 security = HTTPBearer()
 
 
-@router.post("/login", response_model=LoginResponse)
+@router.post(
+    "/login",
+    response_model=LoginResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "인증 실패"},
+        403: {"model": ErrorResponse, "description": "IP 차단"}
+    }
+)
 async def login(
         request: Request,
         login_data: LoginRequest,
@@ -29,50 +37,35 @@ async def login(
     # 1. 클라이언트 IP 추출
     client_ip = get_client_ip(request)
 
-    # 2. 경찰서 조회
+    # 2. 로그인 정보 검증
     police_station = db.query(PoliceStation).filter(
         PoliceStation.station_code == login_data.stationCode
     ).first()
 
-    if not police_station:
+    if not police_station or not verify_password(login_data.password, police_station.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail={
                 "success": False,
-                "data": {
-                    "code": "AUTH_FAILED",
+                "error": {
                     "message": "경찰서 코드 또는 비밀번호가 올바르지 않습니다."
                 }
             }
         )
 
-    # 3. 비밀번호 검증
-    if not verify_password(login_data.password, police_station.password):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "success": False,
-                "data": {
-                    "code": "AUTH_FAILED",
-                    "message": "경찰서 코드 또는 비밀번호가 올바르지 않습니다."
-                }
-            }
-        )
-
-    # 4. IP 범위 검증
+    # 3. IP 범위 검증
     if not is_ip_in_range(client_ip, police_station.allowed_ip_range):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={
                 "success": False,
-                "data": {
-                    "code": "IP_NOT_ALLOWED",
+                "error": {
                     "message": "허용되지 않은 IP 주소에서의 접근입니다."
                 }
             }
         )
 
-    # 5. JWT 토큰 생성
+    # 4. JWT 토큰 생성
     access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     access_token = create_access_token(
         data={
@@ -89,7 +82,7 @@ async def login(
         }
     )
 
-    # 6. 응답 생성
+    # 5. 응답 생성
     return {
         "success": True,
         "data": {
