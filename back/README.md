@@ -8,19 +8,30 @@ FastAPI
 uvicorn
 ```
 
+## 프로젝트 구조
+```
+back/
+├── app/
+│   ├── __init__.py
+│   └── main.py
+├── models.py
+├── requirements.txt
+└── seed_dummy.py
+```
+
 ## 실행 방법
 1. 가상 환경 생성 및 활성화
 ```
 python -m venv venv
-source venv/Scripts/activate
+.\venv\Scripts\activate
 ```
 2. 라이브러리 설치
-```pip
+```
 pip install -r requirements.txt
 ```
 3. 서버 실행
-```angular2html
-uvicorn main:app --reload
+```
+uvicorn app.main:app --reload
 ```
 
 ## DB 세팅 방법
