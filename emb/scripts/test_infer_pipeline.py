@@ -26,8 +26,8 @@ def main():
             continue
 
         # 추론 실행
-        veh_result = veh_det.infer(frame)
-        lane_result = lane_det.infer(frame)
+        veh_result = veh_det.detect(frame)
+        lane_result = lane_det.detect(frame)
 
         # 결과 출력(간단한 형태로)
         print(f"[Frame {count}] vehicle={veh_result}, lane={lane_result}")

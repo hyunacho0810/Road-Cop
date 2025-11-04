@@ -1,2 +1,40 @@
 .idea
 .venv
+.claude
+
+# Test files and temporary data
+test_capture.jpg
+emb/data/temp/*
+!emb/data/temp/.gitkeep
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Virtual environments
+venv/
+ENV/
+env/
+
+# Model weights (large files)
+*.pt
+*.pth
+*.onnx
+*.engine
+*.trt
+
+# IDE
+.vscode/
+*.swp
+*.swo
+
+# Logs
+*.log
+emb/data/logs/*
+!emb/data/logs/.gitkeep
+
+# Outputs
+emb/data/outputs/*
+!emb/data/outputs/.gitkeep
