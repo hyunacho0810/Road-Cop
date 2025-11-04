@@ -33,7 +33,7 @@ class LoginData(BaseSchema):
     access_token: str
     refresh_token: str
     token_type: str = "Bearer"
-    expires_in: str
+    expires_in: int
     station: StationInfo
 
 
