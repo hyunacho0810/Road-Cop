@@ -3,6 +3,24 @@
 version: '3.8'
 
 services:
+  # PostgreSQL 데이터베이스
+  postgres:
+    image: postgres:15-alpine
+    container_name: postgres-db
+    environment:
+      - POSTGRES_USER=${POSTGRES_USER}
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
+      - POSTGRES_DB=${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
   # FastAPI Blue 컨테이너
   backend-blue:
     build:
@@ -11,15 +29,15 @@ services:
     container_name: backend-blue
     ports:
       - "8080:8000"
-    environment:
-      - ENV=production
-      - DB_PATH=/app/data/traffic_violation.db
+    env_file:
+      - .env
     volumes:
-      # 데이터 영속성
-      - ./data:/app/data
       - ./logs/blue:/app/logs
     networks:
       - app-network
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -36,15 +54,15 @@ services:
     container_name: backend-green
     ports:
       - "8081:8000"
-    environment:
-      - ENV=production
-      - DB_PATH=/app/data/traffic_violation.db
+    env_file:
+      - .env
     volumes:
-      # Blue와 동일한 데이터 공유
-      - ./data:/app/data
       - ./logs/green:/app/logs
     networks:
       - app-network
+    depends_on:
+      postgres:
+        condition: service_healthy
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -71,9 +89,9 @@ services:
 
 networks:
   app-network:
-    driver: bridge
+    external: true  # 이미 존재하는 네트워크 사용
 
 volumes:
-  data:
+  postgres_data:
   logs:
 

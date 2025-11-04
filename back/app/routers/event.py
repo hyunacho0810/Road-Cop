@@ -2,13 +2,14 @@ from fastapi import APIRouter, HTTPException, Header, Depends
 from sqlalchemy.orm import Session
 from pydantic import BaseModel
 from typing import Optional, Dict
-import boto3
 from datetime import datetime, timedelta
 import hashlib
+import os
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile
 from app.schemas.event import CreateViolationRequest
+from app.services.s3_service import get_s3_service, S3Service
 
 router = APIRouter(prefix="/api/v1/events", tags=["event"])
 
@@ -16,7 +17,8 @@ router = APIRouter(prefix="/api/v1/events", tags=["event"])
 async def create_violation_event(
     request: CreateViolationRequest,
     x_device_token: str = Header(..., alias="X-Device-Token"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    s3_service: S3Service = Depends(get_s3_service)
 ):
     """
     이상 주행 이벤트 생성 및 S3 업로드 URL 반환
@@ -75,48 +77,40 @@ async def create_violation_event(
     
     event_id = violation_event.id
     
-    # 7. S3 경로 생성
-    s3_client = boto3.client('s3')
-    bucket_name = 'traffic-violation-bucket'
+    # 7. S3 경로 생성 (환경변수에서 버킷명 가져오기)
+    bucket_name = s3_service.bucket_name
     date_path = detected_time.strftime('%Y/%m/%d')
     
     video_key = f"videos/{date_path}/event_{event_id}.mp4"
     scene_key = f"images/{date_path}/event_{event_id}_scene.jpg"
     plate_key = f"images/{date_path}/event_{event_id}_plate.jpg"
     
-    # 8. Pre-signed URL 생성 (1시간 유효)
-    video_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': video_key,
-            'ContentType': 'video/mp4',
-            'ContentLength': request.videoSize
-        },
-        ExpiresIn=3600
+    # 8. Pre-signed URL 생성 (1시간 유효) - s3_service 사용
+    video_upload_url = s3_service.generate_presigned_upload_url(
+        s3_key=video_key,
+        content_type='video/mp4',
+        file_size=request.videoSize,
+        expiration=3600
     )
     
-    scene_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': scene_key,
-            'ContentType': 'image/jpeg',
-            'ContentLength': request.violationImageSize
-        },
-        ExpiresIn=3600
+    scene_upload_url = s3_service.generate_presigned_upload_url(
+        s3_key=scene_key,
+        content_type='image/jpeg',
+        file_size=request.violationImageSize,
+        expiration=3600
     )
     
-    plate_upload_url = s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': plate_key,
-            'ContentType': 'image/jpeg',
-            'ContentLength': request.licensePlateImageSize
-        },
-        ExpiresIn=3600
+    plate_upload_url = s3_service.generate_presigned_upload_url(
+        s3_key=plate_key,
+        content_type='image/jpeg',
+        file_size=request.licensePlateImageSize,
+        expiration=3600
     )
+    
+    # URL 생성 실패 시 예외 처리
+    if not all([video_upload_url, scene_upload_url, plate_upload_url]):
+        db.rollback()
+        raise HTTPException(500, "S3 업로드 URL 생성에 실패했습니다.")
     
     # 9. 미디어 파일 메타데이터 생성
     media_files = [
@@ -189,7 +183,8 @@ async def create_violation_event(
 async def complete_upload(
     event_id: int,
     x_device_token: str = Header(..., alias="X-Device-Token"),
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    s3_service: S3Service = Depends(get_s3_service)
 ):
     """
     파일 업로드 완료 알림
@@ -205,16 +200,12 @@ async def complete_upload(
     
     # S3 파일 존재 확인 (선택적)
     media_files = db.query(MediaFile).filter(MediaFile.event_fk == event_id).all()
-    s3_client = boto3.client('s3')
     
     for media in media_files:
         s3_path = media.file_path_s3
-        bucket = s3_path.split('/')[2]
-        key = '/'.join(s3_path.split('/')[3:])
+        bucket, key = s3_service.parse_s3_path(s3_path)
         
-        try:
-            s3_client.head_object(Bucket=bucket, Key=key)
-        except:
+        if not s3_service.check_file_exists(key):
             raise HTTPException(400, f"파일이 S3에 업로드되지 않았습니다: {media.file_name}")
     
     # 상태 업데이트
