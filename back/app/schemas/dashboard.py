@@ -1,8 +1,8 @@
 from __future__ import annotations
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel
+from app.schemas.base_schema import BaseSchema
 
-class CctvItem(BaseModel):
+class CctvItem(BaseSchema):
     id: int
     name: str
     x_coord: float
@@ -11,24 +11,24 @@ class CctvItem(BaseModel):
     external_key: str
     address: Optional[str] = None
 
-class TypeCount(BaseModel):
-    typeCode: str
-    typeName: str
+class TypeCount(BaseSchema):
+    type_code: str
+    type_name: str
     count: int
 
-class DashboardResult(BaseModel):
+class DashboardResult(BaseSchema):
     items: List[CctvItem]
     # TODO: CCTV 목록 페이지네이션으로 한 번에 많은 데이터 전송으로 인한 부하 경감
 
-class DashboardData(BaseModel):
+class DashboardData(BaseSchema):
     message: str = "CCTV 목록 조회 성공"
     result: DashboardResult
 
-class DashboardMainResponse(BaseModel):
+class DashboardMainResponse(BaseSchema):
     success: bool = True
     data: DashboardData
 
-class CctvDetailResponse(BaseModel):
-    cctvId: int
-    todayTotal: int
-    todayByType: List[TypeCount]
+class CctvDetailResponse(BaseSchema):
+    cctv_id: int
+    today_total: int
+    today_by_type: List[TypeCount]

@@ -21,6 +21,9 @@ def get_dashboard_main(
     me: CurrentStation = Depends(get_current_station),
     db: Session = Depends(get_db),
 ):
+    """
+    대시보드 지도에 나타낼 CCTV 목록
+    """
     st = db.get(PoliceStation, me.id)
     if not st:
         raise HTTPException(status_code=404, detail="요청한 경찰서 코드 데이터를 찾을 수 없습니다.")
