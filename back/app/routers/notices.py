@@ -4,30 +4,30 @@ from datetime import datetime
 
 from app.database import get_db
 from app.models import Notice, VideoQR, MediaFile, ViolationEvent
+from app.schemas.notice import QRVerificationResponse
+from app.schemas.base_schema import ErrorResponse
 
-from pydantic import BaseModel, Field
+router = APIRouter(prefix="/api/v1/notices", tags=["notices"])
 
-class QRVerificationResponse(BaseModel):
-    video_url: str = Field(..., description="S3 URL of the violation event video")
-    expires_at: datetime = Field(..., description="Expiration time of the QR token")
-
-router = APIRouter(
-    prefix="/api/v1/notices",
-    tags=["notices"]
+@router.get("/{noticeId}/qr",
+    response_model=QRVerificationResponse,
+    responses={
+        401: {"model": ErrorResponse, "description": "인증 실패"},
+        403: {"model": ErrorResponse, "description": "인증 만료"},
+        404: {"model": ErrorResponse, "description": "자료 없음"},
+    }
 )
-
-@router.get("/{noticeId}/qr", response_model=QRVerificationResponse)
 def verify_notice_qr(
-    noticeId: int,
+    notice_id: int,
     qr_token: str,
     db: Session = Depends(get_db)
 ):
     # Find the notice by ID
-    notice = db.query(Notice).filter(Notice.id == noticeId).first()
+    notice = db.query(Notice).filter(Notice.notice_id == notice_id).first()
     if not notice:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Notice not found"
+            detail="해당하는 고지서가 없습니다."
         )
 
     # Check if the QR token matches the notice's QR token
@@ -39,29 +39,32 @@ def verify_notice_qr(
     if not video_qr:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Invalid QR token"
+            detail="유효하지 않은 인증 토큰입니다."
         )
 
     # Check if QR token has expired
     if datetime.now() > video_qr.expires_at:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail="QR token has expired"
+            detail="인증 토큰이 만료됐습니다."
         )
 
     # Find the video file for this event
     media_file = db.query(MediaFile).join(ViolationEvent).filter(
-        ViolationEvent.id == notice.event_fk,
-        MediaFile.file_type == "video" # TODO 대문자로 할건지 정해야 함
+        ViolationEvent.id == notice.violation_fk,
+        MediaFile.file_type == "VIDEO"
     ).first()
 
     if not media_file:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail="Video not found for this notice"
+            detail="고지서에 해당하는 영상이 없습니다."
         )
 
     return {
-        "video_url": media_file.file_path_s3,
-        "expires_at": video_qr.expires_at
+        "success": True,
+        "data": {
+            "videoUrl": media_file.file_path_s3,
+            "expiresAt": video_qr.expires_at
+        }
     }
