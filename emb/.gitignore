@@ -1,5 +1,6 @@
 __pycache__
 .env
+emb/.env
 *.mp4
 *.avi
 *.log
