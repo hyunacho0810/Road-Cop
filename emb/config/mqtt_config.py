@@ -3,8 +3,9 @@ import os
 from dotenv import load_dotenv
 from pathlib import Path
 
-# .env 파일 로드
-load_dotenv()
+# .env 파일 로드 (emb/.env)
+dotenv_path = Path(__file__).parent.parent / '.env'
+load_dotenv(dotenv_path=dotenv_path)
 
 # MQTT Broker 설정
 MQTT_BROKER_HOST = os.getenv("MQTT_BROKER_HOST", "127.0.0.1")

@@ -2,7 +2,7 @@
 import json
 from datetime import datetime
 from typing import Dict, Any
-from config.mqtt_config import MQTT_CLIENT_ID
+from emb.config.mqtt_config import MQTT_CLIENT_ID
 
 
 class MessageFormatter:

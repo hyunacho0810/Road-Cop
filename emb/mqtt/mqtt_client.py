@@ -7,7 +7,7 @@ from typing import Dict, Any, Tuple
 
 import paho.mqtt.client as mqtt
 
-from config.mqtt_config import (
+from emb.config.mqtt_config import (
     MQTT_BROKER_HOST,
     MQTT_BROKER_PORT,
     MQTT_USERNAME,
@@ -136,7 +136,11 @@ class MQTTClient:
             self.is_connected = False
             logger.error(f"MQTT connect failed rc={rc} ({reason_code})")
 
-    def _on_disconnect(self, client, userdata, reason_code, properties=None):
+    def _on_disconnect(self, client, userdata, flags, reason_code, properties=None):
+        """
+        paho-mqtt v2 disconnect 콜백
+        시그니처: (client, userdata, disconnect_flags, reason_code, properties)
+        """
         rc = _rc_value(reason_code)
         self.is_connected = False
         if rc == 0:

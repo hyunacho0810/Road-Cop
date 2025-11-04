@@ -9,7 +9,7 @@ import cv2
 import numpy as np
 from collections import defaultdict, deque
 from enum import Enum
-from mqtt.mqtt_client import MQTTClient
+from emb.mqtt.mqtt_client import MQTTClient
 import time
 import uuid
 from datetime import datetime
@@ -73,9 +73,9 @@ class ImprovedAbnormalDetector:
     # LaneATTDetector를 필요 시에만 생성해서 매 프레임 재생성 방지
     def _get_laneatt(self):
         if self._laneatt is None:
-            from pipeline.lane_detector_laneatt import LaneATTDetector
+            from emb.ai_models.lane_detector_laneatt import LaneATTDetector
             self._laneatt = LaneATTDetector()
-        return self._get_laneatt
+        return self._laneatt
     
     # MQTT에 보낼 detected 페이로드 최소 메타데이터 생성
     def _build_event_meta(self, track_id: int, vtype: ViolationType, speed: float, confidence: Optional[float]=None):
@@ -344,7 +344,6 @@ class ImprovedAbnormalDetector:
                     history['lane_change_frames'].append(self.frame_count)
                     
                     # 실선 여부 체크 (LaneATT 차선 정보 사용)
-                    from pipeline.lane_detector_laneatt import LaneATTDetector
                     detector = self._get_laneatt()
                     is_solid = detector.is_solid_line_at_position(lane_info, center[0])
                     
