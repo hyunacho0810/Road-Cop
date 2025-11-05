@@ -1,6 +1,6 @@
 # app/routers/violations.py
 from fastapi import APIRouter, HTTPException, Header, Depends
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, joinedload
 import os
 from dotenv import load_dotenv
 import boto3
@@ -10,7 +10,7 @@ from sqlalchemy import func
 load_dotenv()
 
 from app.database import get_db
-from app.models import CCTV, ViolationType, ViolationEvent, MediaFile
+from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, ViolationEvent, MediaFile, VideoQR
 from app.utils.auth_utils import verify_cctv_token
 from app.schemas.violation import (
     CreateViolationRequest,
@@ -23,7 +23,9 @@ from app.schemas.violation import (
     CompleteUploadData,
     ReadViolationRequest,
     ReadViolationResponse,
-    ReadViolationData
+    ReadViolationData,
+    SearchViolationResponse,
+    SearchViolationData,
 )
 from app.schemas.base_schema import ErrorResponse
 
@@ -43,7 +45,7 @@ region = os.environ.get("AWS_REGION", "us-east-1")
 )
 async def create_violation_event(
     request: CreateViolationRequest,
-    x_device_token: str = Header(..., alias="X-Device-Token"),
+    xDeviceToken: str = Header(..., alias="X-Device-Token"),
     db: Session = Depends(get_db)
 ):
     """
@@ -245,7 +247,7 @@ async def create_violation_event(
     )
 
 @router.put(
-    "/{violation_id}",
+    "/{violationId}",
     response_model=CompleteUploadResponse,
     responses={
         400: {"model": ErrorResponse, "description": "업로드 중이 아닌 이벤트 또는 S3 파일 없음"},
@@ -253,8 +255,8 @@ async def create_violation_event(
     }
 )
 async def complete_upload(
-    violation_id: int,
-    x_device_token: str = Header(..., alias="X-Device-Token"),
+    violationId: int,
+    xDeviceToken: str = Header(..., alias="X-Device-Token"),
     db: Session = Depends(get_db)
 ):
     """
@@ -262,7 +264,7 @@ async def complete_upload(
     status를 'uploading' → 'pending'으로 변경
     """
     
-    event = db.query(ViolationEvent).filter(ViolationEvent.id == violation_id).first()
+    event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
     if not event:
         raise HTTPException(404, "이벤트를 찾을 수 없습니다.")
     
@@ -270,7 +272,7 @@ async def complete_upload(
         raise HTTPException(400, "업로드 중인 이벤트가 아닙니다.")
     
     # S3 파일 존재 확인 (선택적)
-    media_files = db.query(MediaFile).filter(MediaFile.violation_fk == violation_id).all()
+    media_files = db.query(MediaFile).filter(MediaFile.violation_fk == violationId).all()
     s3_client = boto3.client('s3', region_name=region)
     
     for media in media_files:
@@ -296,7 +298,7 @@ async def complete_upload(
     return CompleteUploadResponse(
         success=True,
         data=CompleteUploadData(
-            violation_id=violation_id,
+            violation_id=violationId,
             status="pending"
         )
     )
@@ -311,7 +313,7 @@ async def complete_upload(
     }
 )
 async def read_violation_event(
-        station_fk: int = Header(..., alias="X-Station-FK"),
+        stationFk: int = Header(..., alias="X-Station-FK"),
         db: Session = Depends(get_db)
 ):
     """
@@ -324,7 +326,7 @@ async def read_violation_event(
     today = datetime.now(timezone.utc).date()
 
     # 해당 경찰서의 모든 CCTV 조회
-    cctvs = db.query(CCTV).filter(CCTV.station_fk == station_fk).all()
+    cctvs = db.query(CCTV).filter(CCTV.station_fk == stationFk).all()
 
     if not cctvs:
         raise HTTPException(status_code=404, detail="해당 경찰서의 CCTV를 찾을 수 없습니다.")
@@ -363,3 +365,70 @@ async def read_violation_event(
             'violations': violation_data
         }
     }
+
+
+# violations.py 맨 끝에 추가
+
+@router.get(
+    "/search",
+    response_model=SearchViolationResponse,
+    responses={
+        404: {"model": ErrorResponse, "description": "고지서 없음"}
+    }
+)
+async def search_violations(
+        noticeNumber: str,  # camelCase
+        db: Session = Depends(get_db)
+):
+    """
+    고지서 번호로 위반 이벤트 검색
+
+    Query Parameters:
+    - noticeNumber: 고지서 번호 (예: RN-2025-001)
+    """
+    # Notice 조회 (violation_event, media_file, video_qr 조인)
+    notice = db.query(Notice).options(
+        joinedload(Notice.violation_event).joinedload(ViolationEvent.violation_type),
+        joinedload(Notice.violation_event).joinedload(ViolationEvent.media_file),
+        joinedload(Notice.video_qr)
+    ).filter(Notice.notice_number == noticeNumber).first()
+
+    if not notice:
+        raise HTTPException(404, "해당 고지서를 찾을 수 없습니다.")
+
+    violation = notice.violation_event
+
+    # 미디어 파일 URL 구성
+    media_files = {}
+    for media in violation.media_file:
+        # S3 URL 생성 (Pre-signed URL 또는 CloudFront URL)
+        s3_url = f"https://traffic-violation-bucket.s3.amazonaws.com/{media.file_path_s3}"
+
+        if media.file_type == "VIDEO":
+            media_files["video"] = s3_url
+        elif media.file_type == "SCENE_IMG":
+            media_files["scene"] = s3_url
+        elif media.file_type == "PLATE_IMG":
+            media_files["plate"] = s3_url
+        elif media.file_type == "CAR_IMG":
+            media_files["car"] = s3_url
+
+    # QR URL
+    qr_url = notice.video_qr.qr_url if notice.video_qr else None
+
+    return SearchViolationResponse(
+        success=True,
+        data=SearchViolationData(
+            violation_id=violation.id,
+            notice_id=notice.id,
+            notice_number=notice.notice_number,
+            license_plate=violation.license_plate,
+            violation_type=violation.violation_type.violation_name,
+            fine_amount=violation.violation_type.fine_amount,
+            detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
+            due_date=notice.due_date.isoformat() if notice.due_date else None,
+            status=violation.status,
+            qr_url=qr_url,
+            media_files=media_files
+        )
+    )
