@@ -1,5 +1,7 @@
 # main.py
-from fastapi import FastAPI
+from fastapi import FastAPI, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 import app.models as models
 from app.database import engine
@@ -24,6 +26,58 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """
+    Validation 에러를 사용자 친화적 메시지로 변환
+    """
+    errors = exc.errors()
+
+    # 에러 타입별 한글 메시지 매핑
+    error_messages = {
+        "missing": "필수 입력값입니다",
+        "string_type": "문자열 형식이어야 합니다",
+        "int_parsing": "정수 형식이어야 합니다",
+        "int_type": "정수 형식이어야 합니다",
+        "value_error": "유효하지 않은 값입니다",
+        "type_error": "타입이 올바르지 않습니다",
+        "json_invalid": "JSON 형식이 올바르지 않습니다",
+    }
+
+    # 첫 번째 에러 처리
+    first_error = errors[0]
+    field_path = " > ".join(str(loc) for loc in first_error["loc"][1:])
+    error_type = first_error["type"].split(".")[-1]  # "value_error.missing" -> "missing"
+
+    # 커스텀 메시지 생성
+    if error_type in error_messages:
+        user_message = f"{field_path}: {error_messages[error_type]}"
+    else:
+        user_message = f"{field_path}: {first_error['msg']}"
+
+    return JSONResponse(
+        status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+        content={
+            "success": False,
+            "error": {
+                "message": user_message,
+                "details": {
+                    "field": field_path,
+                    "value": first_error.get("input"),
+                    "validation_errors": [
+                        {
+                            "field": " > ".join(str(loc) for loc in err["loc"][1:]),
+                            "message": err["msg"],
+                            "type": err["type"]
+                        }
+                        for err in errors
+                    ] if len(errors) > 1 else None
+                }
+            }
+        }
+    )
 
 # 라우터 등록 추가
 app.include_router(auth.router)
