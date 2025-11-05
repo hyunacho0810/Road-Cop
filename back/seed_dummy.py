@@ -9,7 +9,9 @@ from datetime import datetime, timedelta, date, timezone
 from typing import Any, Dict
 import os
 from dotenv import load_dotenv
-load_dotenv()
+# Docker 환경에서는 환경변수가 이미 전달되므로 load_dotenv() 불필요
+# 로컬 실행 시에만 필요한 경우 주석 해제
+# load_dotenv()
 
 from sqlalchemy import (
     create_engine, MetaData, Table, select, insert, update, func, and_, literal_column
