@@ -58,9 +58,9 @@ def get_dashboard_main(
         )
     )
 
-@router.get("/{cctv_id}", response_model=CCTVEventResponse)
+@router.get("/{cctvId}", response_model=CCTVEventResponse)
 def get_cctv_violations(
-    cctv_id: int = Path(..., description="CCTV ID"),
+    cctvId: int = Path(..., description="CCTV ID"),
     page: int = Query(1, ge=1, description="페이지 번호"),
     size: int = Query(10, ge=5, le=30, description="페이지당 항목 수"),
     me: CurrentStation = Depends(get_current_station),
@@ -70,7 +70,7 @@ def get_cctv_violations(
     특정 CCTV ID에 대한 모든 위반 이벤트 목록 조회
     """
     # CCTV 존재 여부 확인 및 권한 검증
-    cctv = db.get(CCTV, cctv_id)
+    cctv = db.get(CCTV, cctvId)
     if not cctv:
         raise HTTPException(status_code=404, detail="요청한 CCTV를 찾을 수 없습니다.")
 
@@ -79,7 +79,7 @@ def get_cctv_violations(
 
     # 전체 항목 수 계산을 위한 쿼리
     total_count = db.query(func.count(ViolationEvent.id))\
-        .filter(ViolationEvent.cctv_fk == cctv_id)\
+        .filter(ViolationEvent.cctv_fk == cctv.id)\
         .scalar()
 
     # 페이지네이션 계산
@@ -100,7 +100,7 @@ def get_cctv_violations(
     ).join(
         ViolationType, ViolationEvent.type_fk == ViolationType.id
     ).filter(
-        ViolationEvent.cctv_fk == cctv_id
+        ViolationEvent.cctv_fk == cctv.id
     ).order_by(
         ViolationEvent.detected_at.desc()  # 최근 감지된 순으로 정렬
     ).offset(offset).limit(size)
@@ -133,10 +133,10 @@ def get_cctv_violations(
         )
     )
 
-@router.get("/{cctv_id}/{violation_id}")
+@router.get("/{cctvId}/{violationId}")
 def get_violation_details(
-    cctv_id: int = Path(..., description="CCTV ID"),
-    violation_id: int = Path(..., description="Violation ID"),
+    cctvId: int = Path(..., description="CCTV ID"),
+    violationId: int = Path(..., description="Violation ID"),
     me: CurrentStation = Depends(get_current_station),
     db: Session = Depends(get_db),
 ):
@@ -144,11 +144,11 @@ def get_violation_details(
     특정 비정상주행 이벤트 상세 조회
     """
     # 존재 여부 확인 및 권한 검증
-    cctv = db.get(CCTV, cctv_id)
+    cctv = db.get(CCTV, cctvId)
     if not cctv:
         raise HTTPException(status_code=404, detail="요청한 CCTV를 찾을 수 없습니다.")
 
-    violation_event = db.get(ViolationEvent, violation_id)
+    violation_event = db.get(ViolationEvent, violationId)
     if not violation_event:
         raise HTTPException(status_code=404, detail="요청한 비정상주행 이벤트를 찾을 수 없습니다.")
 
@@ -161,7 +161,7 @@ def get_violation_details(
         MediaFile.file_path_s3,
         MediaFile.file_name
     ).filter(
-        MediaFile.violation_fk == violation_id
+        MediaFile.violation_fk == violation_event.id
     ).all()
 
     media = []
@@ -184,7 +184,7 @@ def get_violation_details(
     ).join(
         ViolationType, ViolationEvent.type_fk == ViolationType.id
     ).filter(
-        ViolationEvent.id == violation_id
+        ViolationEvent.id == violation_event.id
     ).first()
 
     # 결과 변환
