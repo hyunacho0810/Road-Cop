@@ -18,12 +18,12 @@ router = APIRouter(prefix="/api/v1/notices", tags=["notices"])
     }
 )
 def verify_notice_qr(
-    notice_id: int,
-    qr_token: str,
+    noticeId: int,
+    qrToken: str,
     db: Session = Depends(get_db)
 ):
     # Find the notice by ID
-    notice = db.query(Notice).filter(Notice.notice_id == notice_id).first()
+    notice = db.query(Notice).filter(Notice.id == noticeId).first()
     if not notice:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
@@ -32,7 +32,7 @@ def verify_notice_qr(
 
     # Check if the QR token matches the notice's QR token
     video_qr = db.query(VideoQR).filter(
-        VideoQR.qr_token == qr_token,
+        VideoQR.qr_token == qrToken,
         VideoQR.qr_token == notice.qr_fk
     ).first()
 
@@ -64,7 +64,8 @@ def verify_notice_qr(
     return {
         "success": True,
         "data": {
-            "videoUrl": media_file.file_path_s3,
-            "expiresAt": video_qr.expires_at
+            "notice_number": notice.notice_number,
+            "video_url": media_file.file_path_s3,
+            "expires_at": video_qr.expires_at
         }
     }

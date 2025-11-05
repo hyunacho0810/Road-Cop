@@ -86,14 +86,14 @@ async def login(
     return {
         "success": True,
         "data": {
-            "accessToken": access_token,
-            "refreshToken": refresh_token,
-            "tokenType": "Bearer",
-            "expiresIn": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+            "access_token": access_token,
+            "refresh_token": refresh_token,
+            "token_type": "Bearer",
+            "expires_in": ACCESS_TOKEN_EXPIRE_MINUTES * 60,
             "station": {
-                "stationId": police_station.id,
-                "stationCode": police_station.station_code,
-                "stationName": police_station.station_name,
+                "station_id": police_station.id,
+                "station_code": police_station.station_code,
+                "station_name": police_station.station_name,
                 "address": police_station.address,
                 "boundary": police_station.boundary_polygon
             }
