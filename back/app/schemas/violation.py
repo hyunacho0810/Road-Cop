@@ -5,6 +5,8 @@ from typing import Optional, Dict, Union, List
 from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
 from app.schemas.base_schema import BaseSchema
+from sqlalchemy import null
+
 
 # ==================== Request ====================
 
@@ -19,7 +21,7 @@ class CreateViolationRequest(BaseSchema):
     car_image_size: int = Field(..., description="차량 이미지 크기 (bytes)")
     metadata: Optional[Dict] = Field(None, description="추가 메타데이터")
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "cctvId": 1,
@@ -36,7 +38,7 @@ class CreateViolationRequest(BaseSchema):
                 }
             }
         }
-
+    )
 
 # ==================== Response ====================
 
@@ -77,7 +79,7 @@ class CreateViolationResponse(BaseSchema):
     success: bool = Field(..., description="성공 여부")
     data: CreateViolationData = Field(..., description="응답 데이터")
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "success": True,
@@ -119,7 +121,7 @@ class CreateViolationResponse(BaseSchema):
                 }
             }
         }
-
+    )
 
 class CompleteUploadData(BaseSchema):
     """업로드 완료 응답 데이터"""
@@ -132,7 +134,7 @@ class CompleteUploadResponse(BaseSchema):
     success: bool = Field(..., description="성공 여부")
     data: CompleteUploadData = Field(..., description="응답 데이터")
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "success": True,
@@ -142,7 +144,7 @@ class CompleteUploadResponse(BaseSchema):
                 }
             }
         }
-
+    )
 
 # ==================== Read Violation ====================
 class ReadViolationData(BaseSchema):
@@ -164,7 +166,7 @@ class ReadViolationResponse(BaseSchema):
         description="응답 데이터 (total_count와 violations 포함)"
     )
 
-    class Config:
+    model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "success": True,
@@ -189,9 +191,56 @@ class ReadViolationResponse(BaseSchema):
                 }
             }
         }
-
+    )
 
 # OPTIONAL: Placeholder request schema if needed for future use
 class ReadViolationRequest(BaseSchema):
     """위반 이벤트 조회 요청 (현재 사용되지 않음)"""
     pass  # 추후 필요한 필드가 있다면 여기에 추가
+
+# ==================== Search Violation ====================
+class SearchViolationData(BaseSchema):
+    """검색된 위반 이벤트 정보"""
+    violation_id: int = Field(..., description="위반 이벤트 ID")
+    notice_id: int = Field(..., description="고지서 ID")
+    notice_number: str = Field(..., description="고지서 번호")
+    license_plate: str = Field(..., description="차량 번호판")
+    violation_type: str = Field(..., description="위반 유형명")
+    fine_amount: int = Field(..., description="과태료 금액")
+    detected_at: str = Field(..., description="탐지 시각 (ISO 8601)")
+    due_date: str = Field(..., description="납부 기한 (ISO 8601)")
+    status: str = Field(..., description="이벤트 상태")
+    qr_url: Optional[str] = Field(None, description="QR 코드 URL")
+    media_files: Dict[str, str] = Field(..., description="미디어 파일 S3 경로")
+
+
+class SearchViolationResponse(BaseSchema):
+    """위반 이벤트 검색 응답"""
+    success: bool = Field(..., description="성공 여부")
+    data: SearchViolationData = Field(..., description="응답 데이터")
+
+    model_config = ConfigDict(
+        json_schema_extra = {
+            "example": {
+                "success": True,
+                "data": {
+                    "violationId": 123,
+                    "noticeId": 456,
+                    "noticeNumber": "RN-2025-001",
+                    "licensePlate": "12가3456",
+                    "violationType": "방향지시등 불이행",
+                    "fineAmount": 30000,
+                    "detectedAt": "2025-11-04T14:30:00+09:00",
+                    "dueDate": "2025-11-19T23:59:59+09:00",
+                    "status": "completed",
+                    "qrUrl": "https://s3.amazonaws.com/qr/RN-2025-001.png",
+                    "mediaFiles": {
+                        "video": "https://s3.amazonaws.com/videos/violation_123.mp4",
+                        "scene": "https://s3.amazonaws.com/images/violation_123_scene.jpg",
+                        "plate": "https://s3.amazonaws.com/images/violation_123_plate.jpg",
+                        "car": "https://s3.amazonaws.com/images/violation_123_car.jpg"
+                    }
+                }
+            }
+        }
+    )
