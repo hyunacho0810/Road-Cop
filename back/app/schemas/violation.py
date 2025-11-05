@@ -244,3 +244,56 @@ class SearchViolationResponse(BaseSchema):
             }
         }
     )
+
+class CCTVEventItem(BaseSchema):
+    violation_id: int = Field(..., description="비정상주행 이벤트 ID")
+    violation_code: str = Field(..., description="비정상주행 이벤트 타입 코드")
+    car_number: str = Field(..., description="감지한 차량 번호")
+    violation_name: str = Field(..., description="비정상주행 이벤트 타입명")
+    detected_at: datetime = Field(..., description="비정상주행 이벤트 감지 시각")
+
+class CCTVEventData(BaseSchema):
+    items: List[CCTVEventItem] = Field(..., description="비정상주행 이벤트 정보")
+    total: int = Field(..., description="전체 이벤트 수")
+    page: int = Field(..., description="현재 페이지 수")
+    size: int = Field(..., description="현재 페이지에 나타나는 이벤트 수")
+    total_pages: int = Field(..., description="전체 페이지 수")
+
+class CCTVEventResponse(BaseSchema):
+    success: bool = True
+    data: CCTVEventData
+
+    model_config = ConfigDict(
+        json_schema_extra = {
+            "example": {
+                "success": True,
+                "data": {
+                    "items": [
+                        {
+                            "violationId": 34,
+                            "violationCode": "NO_TURN_SIGNAL",
+                            "carNumber": "23가3790",
+                            "violationName": "방향지시등 불이행",
+                            "detectedAt": "2025-11-05T09:20:00"
+                        }
+                    ],
+                    "total": 1,
+                    "page": 1,
+                    "size": 10,
+                    "totalPages": 1
+                }
+            }
+        }
+    )
+
+class ViolationDetailData(BaseSchema):
+    code: str = Field(..., description="비정상주행 이벤트 타입 코드")
+    car_number: str = Field(..., description="감지한 차량번호")
+    violation_name: str = Field(..., description="비정상주행 이벤트 타입명")
+    detected_at: datetime = Field(..., description="비정상주행 이벤트 감지시각")
+    law: Optional[str] = Field(None, description="비정상주행 이벤트 관계법령")
+    media_files: Dict[str, str] = Field(..., description="미디어 파일 S3 경로 (key: file_type, value: S3 URL)")
+
+class ViolationDetailResponse(BaseSchema):
+    success: bool = True
+    data: ViolationDetailData
