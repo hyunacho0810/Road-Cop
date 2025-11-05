@@ -8,7 +8,7 @@ from app.database import engine
 import uvicorn
 
 # 라우터 import 추가
-from app.routers import auth, violations, notices, dashboard, ws_dashboard
+from app.routers import auth, violations, notices, dashboards, ws_dashboard
 
 # DB 파일에 테이블 존재하지 않을 시 바로 생성
 models.Base.metadata.create_all(bind=engine)
@@ -83,12 +83,8 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
 app.include_router(auth.router)
 app.include_router(violations.router)
 app.include_router(notices.router)
-app.include_router(dashboard.router)
+app.include_router(dashboards.router)
 app.include_router(ws_dashboard.router)
-
-@app.get("/hello")
-def hello():
-    return {"message": "안녕하세요"}
 
 # 터미널에 "python main.py" 입력하면 서버 실행
 if __name__ == "__main__" :

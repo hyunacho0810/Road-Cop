@@ -4,10 +4,16 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional, Dict
 
 import jwt
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from jwt import InvalidTokenError, ExpiredSignatureError
 from jwt.exceptions import InvalidTokenError, ExpiredSignatureError
 from passlib.context import CryptContext
-from fastapi import HTTPException, status
+from fastapi import HTTPException, status, Depends
 from dotenv import load_dotenv
+
+from sqlalchemy.orm import Session
+from app.database import get_db
+from app.models import PoliceStation
 
 load_dotenv()
 
@@ -19,6 +25,7 @@ ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 60
 REFRESH_TOKEN_EXPIRE_HOURS = 8
 CCTV_TOKEN_EXPIRE_DAYS = 30
+security = HTTPBearer(auto_error=True)
 
 if not SECRET_KEY:
     raise ValueError("JWT_SECRET_KEY environment variable is not set")
@@ -107,6 +114,28 @@ def verify_station_token(token: str) -> Dict:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="올바르지 않은 토큰입니다."
         )
+
+class CurrentStation:
+    def __init__(self, id: int, code: str):
+        self.id = id
+        self.code = code
+
+def get_current_station(
+    creds: HTTPAuthorizationCredentials = Depends(security),
+    db: Session = Depends(get_db),
+) -> CurrentStation:
+    payload = verify_station_token(creds.credentials)
+    station_id = payload.get("station_id")
+    station_code = payload.get("sub")
+
+    if not station_id or not station_code:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed token payload")
+
+    ps = db.get(PoliceStation, station_id)
+    if not ps or ps.station_code != station_code:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found or mismatched")
+
+    return CurrentStation(id=ps.id, code=ps.station_code)
 
 
 # ==================== CCTV(엣지 디바이스) 토큰 ====================
