@@ -6,11 +6,11 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import CCTV, ViolationType, ViolationEvent, MediaFile
+from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, CarInfo, Notice, VideoQR
 from app.utils.mqtt_manager import mqtt_client
 from app.utils.ws_manager import ws_manager
-from app.utils.auth_utils import verify_cctv_token
-from fastapi import HTTPException
+from app.utils.auth_utils import verify_cctv_token, generate_qr_token
+
 
 logging.basicConfig(
     level=logging.INFO,
@@ -194,10 +194,12 @@ async def handle_violation_create(topic: str, payload: dict):
 
         # ==================== S3 경로 생성 ====================
         date_path = detected_time.strftime('%Y/%m/%d')
-        video_key = f"videos/{date_path}/violation_{violation_id}.mp4"
-        scene_key = f"images/{date_path}/violation_{violation_id}_scene.jpg"
-        plate_key = f"images/{date_path}/violation_{violation_id}_plate.jpg"
-        car_key = f"images/{date_path}/violation_{violation_id}_car.jpg"
+        file_path_head = f"{date_path}/violation_{violation_id}"
+
+        video_key = f"{file_path_head}_video.mp4"
+        scene_key = f"{file_path_head}_scene.jpg"
+        plate_key = f"{file_path_head}_plate.jpg"
+        car_key = f"{file_path_head}_car.jpg"
 
         # ==================== Pre-signed URL 생성 ====================
         def create_presigned_url(key, content_length, content_type='image/jpeg'):
@@ -222,32 +224,28 @@ async def handle_violation_create(topic: str, payload: dict):
             MediaFile(
                 violation_fk=violation_id,
                 file_type='VIDEO',
-                file_path_s3=f"s3://{bucket_name}/{video_key}",
-                file_name=f"violation_{violation_id}.mp4",
+                file_path_s3=video_key,
                 file_size=video_size,
                 created_at=datetime.now(timezone.utc)
             ),
             MediaFile(
                 violation_fk=violation_id,
                 file_type='SCENE_IMG',
-                file_path_s3=f"s3://{bucket_name}/{scene_key}",
-                file_name=f"violation_{violation_id}_scene.jpg",
+                file_path_s3=scene_key,
                 file_size=payload.get("sceneImageSize"),
                 created_at=datetime.now(timezone.utc)
             ),
             MediaFile(
                 violation_fk=violation_id,
                 file_type='PLATE_IMG',
-                file_path_s3=f"s3://{bucket_name}/{plate_key}",
-                file_name=f"violation_{violation_id}_plate.jpg",
+                file_path_s3=plate_key,
                 file_size=payload.get("plateImageSize"),
                 created_at=datetime.now(timezone.utc)
             ),
             MediaFile(
                 violation_fk=violation_id,
                 file_type='CAR_IMG',
-                file_path_s3=f"s3://{bucket_name}/{car_key}",
-                file_name=f"violation_{violation_id}_car.jpg",
+                file_path_s3=car_key,
                 file_size=payload.get("carImageSize"),
                 created_at=datetime.now(timezone.utc)
             )
@@ -275,25 +273,25 @@ async def handle_violation_create(topic: str, payload: dict):
             "uploads": {
                 "video": {
                     "uploadUrl": video_upload_url,
-                    "s3Key": video_key,
+                    "filePath": video_key,
                     "fileId": media_files[0].id,
                     "expiresAt": 3600
                 },
                 "sceneImage": {
                     "uploadUrl": scene_upload_url,
-                    "s3Key": scene_key,
+                    "filePath": scene_key,
                     "fileId": media_files[1].id,
                     "expiresAt": 3600
                 },
                 "plateImage": {
                     "uploadUrl": plate_upload_url,
-                    "s3Key": plate_key,
+                    "filePath": plate_key,
                     "fileId": media_files[2].id,
                     "expiresAt": 3600
                 },
                 "carImage": {
                     "uploadUrl": car_upload_url,
-                    "s3Key": car_key,
+                    "filePath": car_key,
                     "fileId": media_files[3].id,
                     "expiresAt": 3600
                 }
@@ -361,3 +359,36 @@ async def handle_violation_complete(topic: str, payload: dict):
         send_error_response(topic, str(e), 500)
     finally:
         db.close()
+
+    # 상태 업데이트
+    event.status = 'pending'
+    event.updated_at = datetime.now(timezone.utc)
+
+    # ✅ 자동으로 고지서 생성
+    car_info = db.query(CarInfo).filter(CarInfo.id == event.license_plate).first()
+
+    if car_info:  # 차량 정보 있으면 바로 발급
+        notice_number = f"NT-{datetime.now().year}-{str(violation_id).zfill(6)}"
+        qr_data = generate_qr_token(expires_days=60)
+
+        notice = Notice(
+            violation_fk=violation_id,
+            station_fk=event.cctv.station_fk,
+            car_fk=event.license_plate,
+            qr_fk=qr_data["qr_token"],
+            notice_number=notice_number,
+            due_date=datetime.now(timezone.utc) + timedelta(days=15),
+            expires_at=datetime.now(timezone.utc) + timedelta(days=60)
+        )
+        db.add(notice)
+
+        video_qr = VideoQR(
+            qr_token=qr_data["qr_token"],
+            notice_fk=notice.id,
+            expires_at=qr_data["expires_at"]
+        )
+        db.add(video_qr)
+
+        event.status = 'approved'
+
+    db.commit()

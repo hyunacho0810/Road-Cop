@@ -87,7 +87,6 @@ class MediaFile(Base):
     # 파일 타입 종류: [VIDEO / PLATE_IMG / CAR_IMG / SCENE_IMG]
     file_type = Column(String(20), nullable=False, comment="파일 타입")
     file_path_s3 = Column(String(500), nullable=False, comment="S3에 저장된 파일 경로")
-    file_name = Column(String(255), nullable=False, comment="S3에 저장된 파일 이름")
     file_size = Column(Integer, nullable=False, comment="파일 크기")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
 
@@ -110,9 +109,11 @@ class VideoQR(Base):
     __table_args__ = {"comment": "S3에 저장된 비정상주행 이벤트 영상 조회를 위한 QR코드 정보"}
 
     qr_token = Column(String(100), primary_key=True, comment="PK, QR코드 접근 권한 확인용 고유 토큰")
-    qr_url = Column(String(255), nullable=False, comment="QR코드를 생성하기 위한 URL")
+    notice_fk = Column(Integer, ForeignKey("notice.id"), nullable=False, unique=True)
     expires_at = Column(TIMESTAMP, nullable=False, comment="영상 저장기한 만료일시")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
+
+    notice = relationship("Notice", back_populates="video_qr")
 
 
 class Notice(Base):
@@ -123,7 +124,6 @@ class Notice(Base):
     violation_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
     station_fk = Column(Integer, ForeignKey("police_station.id"), comment="경찰서 FK")
     car_fk = Column(String(20), ForeignKey("car_info.id"), comment="차량번호 FK")
-    qr_fk = Column(String(20), ForeignKey("video_qr.qr_token"), comment="QR코드 고유 토큰 FK")
     notice_number = Column(String(50), nullable=False, comment="고지서 번호")
     due_date = Column(TIMESTAMP, nullable=False, comment="과태료 납부 기한")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
@@ -132,4 +132,4 @@ class Notice(Base):
     violation_event = relationship("ViolationEvent", backref="notice")
     police_station = relationship("PoliceStation", backref="notice")
     car_info = relationship("CarInfo", backref="notice")
-    video_qr = relationship("VideoQR", backref="video_qr", uselist=False)
+    video_qr = relationship("VideoQR", back_populates="notice", uselist=False)
