@@ -25,8 +25,29 @@ export type LoginRequestDTO = z.infer<typeof LoginRequestDTO>
 /**
  * 비정상주행 타입 정보 DTO
  */
+export const ViolationListRequestDTO = z.object({
+  cctvId: z.number(),
+  page: z.number(),
+  size: z.number(),
+})
 
+export type ViolationListRequestDTO = z.infer<typeof ViolationListRequestDTO>
 
+export const ViolationListResponseDTO = z.object({
+  items: z.array(z.object({
+    violationId: z.number(),
+    violationCode: z.string(),
+    carNumber: z.string(),
+    violationName: z.string(),
+    detectedAt: z.string(),
+  })),
+  total: z.number(),
+  page: z.number(),
+  size: z.number(),
+  totalPages: z.number(),
+})
+
+export type ViolationListResponseDTO = z.infer<typeof ViolationListResponseDTO>
 /**
  * CCTV가 감지한 비정상주행 이벤트 DTO
  */
