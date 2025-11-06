@@ -2,7 +2,7 @@
 # 사용법:
 #   pip install "sqlalchemy>=2" psycopg2-binary
 #   export POSTGRESQL_DATABASE_URL="postgresql+psycopg2://user:pass@host:5432/dbname"
-#   python seed_dummy_postgres.py
+#   python seed_dummy.py
 
 from __future__ import annotations
 from datetime import datetime, timedelta, date, timezone
@@ -16,12 +16,12 @@ from sqlalchemy import (
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
-from app.utils.auth_utils import create_cctv_token
+from app.utils.auth_utils import create_cctv_token, generate_qr_token
 
 DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
 if not DATABASE_URL:
-    raise SystemExit("환경변수 DATABASE_URL(postgresql+psycopg2://...)을 설정하세요.")
+    raise SystemExit("환경변수 DATABASE_URL을 설정하세요.")
 
 engine = create_engine(DATABASE_URL, future=True)
 md = MetaData()
@@ -43,10 +43,10 @@ with engine.begin() as conn:
     print("🗑️ 기존 데이터 삭제 중...")
 
     # 삭제 순서: 외래 키 제약조건을 고려하여 자식 테이블부터 삭제
+    conn.execute(video_qr.delete())
     conn.execute(notice.delete())
     conn.execute(media_file.delete())
     conn.execute(violation_event.delete())
-    conn.execute(video_qr.delete())
     conn.execute(cctv.delete())
     conn.execute(car_info.delete())
     conn.execute(violation_type.delete())
@@ -219,7 +219,6 @@ with engine.begin() as conn:
             "violation_fk": ev_id,
             "file_type": "VIDEO",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/video.mp4",
-            "file_name": f"{tag}_video.mp4",
             "file_size": 25_000_000,
             "created_at": func.now(),
         })
@@ -227,93 +226,85 @@ with engine.begin() as conn:
             "violation_fk": ev_id,
             "file_type": "IMAGE",
             "file_path_s3": f"s3://demo-bucket/events/{tag}/image.jpg",
-            "file_name": f"{tag}_image.jpg",
             "file_size": 2_000_000,
             "created_at": func.now(),
         })
     conn.execute(insert(media_file).values(media_rows))
 
     # ----------------------------------------
-    # 7) video_qr: notice 만들 이벤트(E1,E2,E4)용 QR (PK 충돌시 무시)
-    # ----------------------------------------
-    qr_defs = [
-        # TODO token 랜덤화 필요
-        {"qr_token": "QR-VID-001", "qr_url": "https://example.com/qr/QR-VID-001"},
-        {"qr_token": "QR-VID-002", "qr_url": "https://example.com/qr/QR-VID-002"},
-        {"qr_token": "QR-VID-004", "qr_url": "https://example.com/qr/QR-VID-004"},
-    ]
-    for qr in qr_defs:
-        conn.execute(
-            pg_insert(video_qr)
-            .values(
-                qr_token=qr["qr_token"],
-                qr_url=qr["qr_url"],
-                expires_at=datetime.now(timezone.utc) + timedelta(days=30),
-                created_at=func.now(),
-            )
-            .on_conflict_do_nothing(index_elements=[video_qr.c.qr_token])
-        )
-
-    # ----------------------------------------
-    # 8) notice 생성(E1,E2,E4) 및 해당 이벤트 status='succeed'
+    # 7) notice 생성(E1,E2,E4) + VideoQR 생성
     # ----------------------------------------
     notice_plan = [
-        ("E1", "QR-VID-001", "NT-2025-0001"),
-        ("E2", "QR-VID-002", "NT-2025-0002"),
-        ("E4", "QR-VID-004", "NT-2025-0003"),
+        ("E1", "NT-2025-000001"),
+        ("E2", "NT-2025-000002"),
+        ("E4", "NT-2025-000003"),
     ]
 
     succeed_event_ids = []
-    for tag, qr_token, notice_no in notice_plan:
+    notice_to_qr_data = {}  # Notice ID → QR 데이터
+
+    for tag, notice_no in notice_plan:
         ev_id = tag_to_event_id[tag]
+
         # 이미 같은 violation_fk로 notice가 있으면 스킵
         exists_notice = conn.execute(
-            select(notice.c.id).where(and_(notice.c.violation_fk == ev_id))
+            select(notice.c.id).where(notice.c.violation_fk == ev_id).limit(1)
         ).first()
+
         if exists_notice:
             succeed_event_ids.append(ev_id)
             continue
 
-        plate = None
+        # 차량 번호 조회
         row = conn.execute(
             select(violation_event.c.license_plate)
             .where(violation_event.c.id == ev_id)
             .limit(1)
         ).first()
-        if row:
-            plate = row.license_plate
 
-        # QR 존재 체크
-        qr_exists = conn.execute(
-            select(video_qr.c.qr_token).where(video_qr.c.qr_token == qr_token).limit(1)
-        ).first()
-        if not qr_exists:
-            # 방어적으로 생성 (이미 위에서 만들었지만 혹시 모를 경우)
-            conn.execute(
-                pg_insert(video_qr)
-                .values(
-                    qr_token=qr_token,
-                    qr_url=f"https://example.com/qr/{qr_token}",
-                    expires_at=datetime.now(timezone.utc) + timedelta(days=30),
-                    created_at=func.now(),
-                )
-                .on_conflict_do_nothing(index_elements=[video_qr.c.qr_token])
-            )
+        if not row:
+            continue
 
-        conn.execute(
+        plate = row.license_plate
+
+        # QR 토큰 생성
+        qr_data = generate_qr_token(expires_days=60)
+
+        # Notice 생성
+        res = conn.execute(
             insert(notice).values(
                 station_fk=station_id,
                 violation_fk=ev_id,
-                car_fk=plate,              # car_info.id(=번호판)
-                qr_fk=qr_token,
+                car_fk=plate,
                 notice_number=notice_no,
                 due_date=datetime.now(timezone.utc) + timedelta(days=30),
                 created_at=func.now(),
                 expires_at=datetime.now(timezone.utc) + timedelta(days=90),
-            )
+            ).returning(notice.c.id)
         )
+        notice_id = res.scalar_one()
+
+        # QR 데이터 저장
+        notice_to_qr_data[notice_id] = qr_data
+
         succeed_event_ids.append(ev_id)
 
+    # ----------------------------------------
+    # 8) VideoQR 생성 (Notice FK 포함)
+    # ----------------------------------------
+    for notice_id, qr_data in notice_to_qr_data.items():
+        conn.execute(
+            insert(video_qr).values(
+                qr_token=qr_data["qr_token"],
+                notice_fk=notice_id,
+                expires_at=qr_data["expires_at"],
+                created_at=qr_data["created_at"],
+            )
+        )
+
+    # ----------------------------------------
+    # 9) ViolationEvent status 업데이트
+    # ----------------------------------------
     if succeed_event_ids:
         conn.execute(
             update(violation_event)

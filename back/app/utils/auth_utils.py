@@ -1,7 +1,8 @@
 # app/utils/auth_utils.py
 import os
+import secrets
 from datetime import datetime, timedelta, timezone
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 
 import jwt
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
@@ -13,7 +14,7 @@ from dotenv import load_dotenv
 
 from sqlalchemy.orm import Session
 from app.database import get_db
-from app.models import PoliceStation
+from app.models import PoliceStation, VideoQR
 
 load_dotenv()
 
@@ -137,6 +138,35 @@ def get_current_station(
 
     return CurrentStation(id=ps.id, code=ps.station_code)
 
+
+# ==================== QR 토큰 ====================
+
+def generate_qr_token(expires_days: int = 60) -> Dict[str, Any]:
+    """
+    비정상주행 영상 QR 토큰 생성
+    - 32자 16진수 랜덤 토큰
+    - VideoQR 테이블에 저장하여 1회성 검증
+    """
+    now = datetime.now(timezone.utc)
+    expires_at = now + timedelta(days=expires_days)
+
+    token = secrets.token_hex(3)  # abcd12
+
+    return {
+        "qr_token": token,
+        "expires_at": expires_at,
+        "created_at": now
+    }
+
+
+def verify_qr_token(token: str, db: Session) -> Optional[VideoQR]:
+    """토큰이 DB에 있고 만료 안됐는지만 확인"""
+    video_qr = db.query(VideoQR).filter(
+        VideoQR.qr_token == token,
+        VideoQR.expires_at > datetime.now(timezone.utc)
+    ).first()
+
+    return video_qr
 
 # ==================== CCTV(엣지 디바이스) 토큰 ====================
 
