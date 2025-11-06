@@ -228,9 +228,6 @@ async def search_violations(
         file_type, file_path_s3 = media
         media[file_type] = file_path_s3
 
-    # QR URL
-    qr_url = notice.video_qr.qr_url if notice.video_qr else None
-
     return SearchViolationResponse(
         success=True,
         data=SearchViolationData(
@@ -243,7 +240,6 @@ async def search_violations(
             detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
             due_date=notice.due_date.isoformat() if notice.due_date else None,
             status=violation.status,
-            qr_url=qr_url,
             media_files=media
         )
     )
