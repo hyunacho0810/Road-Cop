@@ -141,7 +141,7 @@ def get_cctv_violations(
             responses={
                 404: {"model": ErrorResponse, "description": "존재하지 않는 CCTV"}
             }
-            )
+)
 def get_violation_details(
         violationId: int = Path(..., description="Violation ID"),
         me: CurrentStation = Depends(get_current_station),
