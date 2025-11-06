@@ -85,6 +85,24 @@ services:
   #     - backend-green
   #   restart: always
 
+  # Frontend (React + Vite)
+  frontend:
+    build:
+      context: ./front
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    container_name: frontend-static
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
 networks:
   app-network:
     external: true  # 이미 존재하는 네트워크 사용
