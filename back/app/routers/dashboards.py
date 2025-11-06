@@ -17,6 +17,7 @@ def _decimal_to_float(v):
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
 @router.get("/",
+            status_code=200,
             response_model=DashboardResponse,
             responses={
                 404: {"model": ErrorResponse, "description": "경찰서 없음"},

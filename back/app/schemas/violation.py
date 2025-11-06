@@ -297,3 +297,24 @@ class ViolationDetailData(BaseSchema):
 class ViolationDetailResponse(BaseSchema):
     success: bool = True
     data: ViolationDetailData
+
+    model_config = ConfigDict(
+        json_schema_extra={
+            "example": {
+                "success": True,
+                "data": {
+                    "code": "NO_TURN_SIGNAL",
+                    "carNumber": "12가3456",
+                    "violationName": "방향지시등 불이행",
+                    "detectedAt": "2025-11-02T10:26:58.293157",
+                    "law": "도로교통법 제 1조 2항",
+                    "mediaFiles": {
+                        "video": "2025/11/02/violation_123_video.mp4",
+                        "scene": "2025/11/02/violation_123_scene.jpg",
+                        "plate": "2025/11/02/violation_123_plate.jpg",
+                        "car": "2025/11/02/violation_123_car.jpg"
+                    }
+                }
+            }
+        }
+    )

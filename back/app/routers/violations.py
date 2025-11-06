@@ -137,6 +137,7 @@ def get_cctv_violations(
     )
 
 @router.get("/{violationId}",
+            status_code=200,
             response_model=ViolationDetailResponse,
             responses={
                 404: {"model": ErrorResponse, "description": "존재하지 않는 CCTV"}
