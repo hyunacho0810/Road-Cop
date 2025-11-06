@@ -37,7 +37,10 @@ from app.schemas.violation import (
 from app.schemas.base_schema import ErrorResponse
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
-region = os.environ.get("AWS_REGION", "us-east-1")
+region = os.getenv("AWS_REGION")
+aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
+aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
+bucket_name = os.getenv("S3_BUCKET_NAME")
 
 @router.post(
     "/",
@@ -65,7 +68,7 @@ async def create_violation_event(
     """
 
     # 1. 디바이스 토큰 검증
-    payload = verify_cctv_token(x_device_token)
+    payload = verify_cctv_token(xDeviceToken)
     cctv_id = payload["cctv_id"]
 
     # 2. 토큰의 CCTV ID와 요청의 CCTV ID 일치 확인
@@ -121,10 +124,15 @@ async def create_violation_event(
     violation_id = violation_event.id
     
     # 9. S3 경로 생성
-    s3_client = boto3.client('s3', region_name=region)
-    bucket_name = 'traffic-violation-bucket'
+    s3_client = boto3.client('s3',
+                      aws_access_key_id=aws_access_key,
+                      aws_secret_access_key=aws_secret_key,
+                      region_name=region
+                      )
     date_path = detected_time.strftime('%Y/%m/%d')
 
+    # TODO s3 이미지 구조 짜기
+    # file_path_head = f"https://{bucket_name}.s3.amazonaws.com/2025/11/02/violation_9_car.jpg"
     video_key = f"videos/{date_path}/violation_{violation_id}.mp4"
     scene_key = f"images/{date_path}/violation_{violation_id}_scene.jpg"
     plate_key = f"images/{date_path}/violation_{violation_id}_plate.jpg"
@@ -278,8 +286,12 @@ async def complete_upload(
     
     # S3 파일 존재 확인 (선택적)
     media_files = db.query(MediaFile).filter(MediaFile.violation_fk == violationId).all()
-    s3_client = boto3.client('s3', region_name=region)
-    
+    s3_client = boto3.client('s3',
+                      aws_access_key_id=aws_access_key,
+                      aws_secret_access_key=aws_secret_key,
+                      region_name=region
+                      )
+
     for media in media_files:
         s3_path = media.file_path_s3
         bucket = s3_path.split('/')[2]
