@@ -16,6 +16,8 @@ load_dotenv()
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, ViolationEvent, MediaFile, VideoQR
+
+from fastapi_mqtt import FastMQTT, MQTTConfig
 from app.utils.auth_utils import verify_cctv_token
 from app.schemas.violation import (
     CreateViolationRequest,
