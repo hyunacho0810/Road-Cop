@@ -5,7 +5,6 @@ import withSuspense from '@/hoc/withSuspense'
 
 const DashboardMain = withSuspense(lazy(() => import('@/pages/dashboard/DashboardMain')))
 const ViolationList = withSuspense(lazy(() => import('@/pages/dashboard/violations/ViolationList')))
-const ViolationDetail = withSuspense(lazy(() => import('@/pages/dashboard/violations/ViolationDetail')))
 
 export const dashboardRoutes: RouteObject[] = [
   {
@@ -24,14 +23,6 @@ export const dashboardRoutes: RouteObject[] = [
     element: (
       <ProtectedRoute>
           <ViolationList />
-      </ProtectedRoute>
-    ),
-  },
-  {
-    path: 'violations/:cctvId/:violationId',
-    element: (
-      <ProtectedRoute>
-          <ViolationDetail />
       </ProtectedRoute>
     ),
   },
