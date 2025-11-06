@@ -89,26 +89,26 @@ class CreateViolationResponse(BaseSchema):
                     "expiresAt": "2025-10-31T11:30:00Z",
                     "uploads": {
                         "video": {
-                            "uploadUrl": "https://s3.amazonaws.com/a...",
-                            "s3Key": "videos/2025/10/31/violation_123.mp4",
+                            "uploadUrl": "https://traffic-violation-videos.s3.amazonaws.com/a...",
+                            "filePath": "2025/10/31/violation_123.mp4",
                             "fileId": 456,
                             "expiresAt": 3600
                         },
                         "sceneImage": {
-                            "uploadUrl": "https://s3.amazonaws.com/b...",
-                            "s3Key": "images/2025/10/31/violation_123_scene.jpg",
+                            "uploadUrl": "https://traffic-violation-videos.s3.amazonaws.com/b...",
+                            "filePath": "2025/10/31/violation_123_scene.jpg",
                             "fileId": 457,
                             "expiresAt": 3600
                         },
                         "plateImage": {
-                            "uploadUrl": "https://s3.amazonaws.com/c...",
-                            "s3Key": "images/2025/10/31/violation_123_plate.jpg",
+                            "uploadUrl": "https://traffic-violation-videos.s3.amazonaws.com/c...",
+                            "filePath": "2025/10/31/violation_123_plate.jpg",
                             "fileId": 458,
                             "expiresAt": 3600
                         },
                         "carImage": {
-                            "uploadUrl": "https://s3.amazonaws.com/d...",
-                            "s3Key": "images/2025/10/31/violation_123_car.jpg",
+                            "uploadUrl": "https://traffic-violation-videos.s3.amazonaws.com/d...",
+                            "filePath": "2025/10/31/violation_123_car.jpg",
                             "fileId": 459,
                             "expiresAt": 3600
                         }
@@ -181,10 +181,10 @@ class ReadViolationResponse(BaseSchema):
                             "violation_type": "방향지시등 불이행",
                             "detected_at": "2025-10-31T10:30:00Z",
                             "media_files": {
-                                "video": "s3://bucket/videos/2025/10/31/violation_123.mp4",
-                                "plate": "s3://bucket/images/2025/10/31/violation_123_plate.jpg",
-                                "scene": "s3://bucket/images/2025/10/31/violation_123_scene.jpg",
-                                "car": "s3://bucket/images/2025/10/31/violation_123_car.jpg"
+                                "video": "2025/11/04/violation_123_video.mp4",
+                                "scene": "2025/11/04/violation_123_scene.jpg",
+                                "plate": "2025/11/04/violation_123_plate.jpg",
+                                "car": "2025/11/04/violation_123_car.jpg"
                             }
                         }
                     ]
@@ -210,7 +210,6 @@ class SearchViolationData(BaseSchema):
     detected_at: str = Field(..., description="탐지 시각 (ISO 8601)")
     due_date: str = Field(..., description="납부 기한 (ISO 8601)")
     status: str = Field(..., description="이벤트 상태")
-    qr_url: Optional[str] = Field(None, description="QR 코드 URL")
     media_files: Dict[str, str] = Field(..., description="미디어 파일 S3 경로")
 
 
@@ -232,13 +231,12 @@ class SearchViolationResponse(BaseSchema):
                     "fineAmount": 30000,
                     "detectedAt": "2025-11-04T14:30:00+09:00",
                     "dueDate": "2025-11-19T23:59:59+09:00",
-                    "status": "completed",
-                    "qrUrl": "https://s3.amazonaws.com/qr/RN-2025-001.png",
+                    "status": "pending",
                     "mediaFiles": {
-                        "video": "https://s3.amazonaws.com/videos/violation_123.mp4",
-                        "scene": "https://s3.amazonaws.com/images/violation_123_scene.jpg",
-                        "plate": "https://s3.amazonaws.com/images/violation_123_plate.jpg",
-                        "car": "https://s3.amazonaws.com/images/violation_123_car.jpg"
+                        "video": "2025/11/04/violation_123_video.mp4",
+                        "scene": "2025/11/04/violation_123_scene.jpg",
+                        "plate": "2025/11/04/violation_123_plate.jpg",
+                        "car": "2025/11/04/violation_123_car.jpg"
                     }
                 }
             }
@@ -247,6 +245,7 @@ class SearchViolationResponse(BaseSchema):
 
 class CCTVEventItem(BaseSchema):
     violation_id: int = Field(..., description="비정상주행 이벤트 ID")
+    notice_number: str = Field(..., description="고지서 번호")
     violation_code: str = Field(..., description="비정상주행 이벤트 타입 코드")
     car_number: str = Field(..., description="감지한 차량 번호")
     violation_name: str = Field(..., description="비정상주행 이벤트 타입명")
@@ -271,6 +270,7 @@ class CCTVEventResponse(BaseSchema):
                     "items": [
                         {
                             "violationId": 34,
+                            "noticeNumber": "NT-2025-000005",
                             "violationCode": "NO_TURN_SIGNAL",
                             "carNumber": "23가3790",
                             "violationName": "방향지시등 불이행",
