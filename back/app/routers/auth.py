@@ -26,7 +26,8 @@ security = HTTPBearer()
     responses={
         401: {"model": ErrorResponse, "description": "인증 실패"},
         403: {"model": ErrorResponse, "description": "IP 차단"}
-    }
+    },
+    # TODO response.set_cookie
 )
 async def login(
         request: Request,

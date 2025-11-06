@@ -3,6 +3,7 @@ from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
+from starlette.exceptions import HTTPException as StarletteHTTPException
 import app.models as models
 from app.database import engine
 import uvicorn
@@ -11,7 +12,10 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 # 라우터 import 추가
 from app.routers import auth, violations, notices, dashboards, ws_dashboard
 app = FastAPI()
-app.add_middleware(ProxyHeadersMiddleware, trusted_hosts="*")
+app.add_middleware(
+    ProxyHeadersMiddleware,
+    trusted_hosts=["k13a302.p.ssafy.io", "localhost"]
+)
 
 origins = [
     "http://localhost:5173",
