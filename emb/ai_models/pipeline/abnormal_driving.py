@@ -9,7 +9,11 @@ import cv2
 import numpy as np
 from collections import defaultdict, deque
 from enum import Enum
-
+from emb.mqtt.mqtt_client import MQTTClient
+import time
+import uuid
+from datetime import datetime
+from typing import Optional
 
 class ViolationType(Enum):
     """위반 유형"""
@@ -25,12 +29,17 @@ class ViolationType(Enum):
 class ImprovedAbnormalDetector:
     """개선된 비정상 주행 탐지기"""
     
-    def __init__(self, frame_width=1280, frame_height=720, fps=15):
+    def __init__(self, frame_width=1280, frame_height=720, fps=15, mqtt_client: Optional[MQTTClient]=None, site_id:str="siteA", camera_id: str="cam01"):
         print("🚨 개선된 비정상 주행 탐지기 초기화 중...")
         
         self.frame_width = frame_width
         self.frame_height = frame_height
         self.fps = fps
+
+        # MQTT 
+        self.mqtt = mqtt_client
+        self.site_id = site_id
+        self.camera_id = camera_id
         
         # 차선 영역 정의 (3차선 도로)
         self.num_lanes = 3
@@ -58,6 +67,29 @@ class ImprovedAbnormalDetector:
         # 가정: 1미터 = 10픽셀 (카메라 설정에 따라 조정 필요)
         self.METERS_TO_PIXELS = 10
         
+        # LaneATTDetector Lazy 캐시
+        self._laneatt = None
+    
+    # LaneATTDetector를 필요 시에만 생성해서 매 프레임 재생성 방지
+    def _get_laneatt(self):
+        if self._laneatt is None:
+            from emb.ai_models.lane_detector_laneatt import LaneATTDetector
+            self._laneatt = LaneATTDetector()
+        return self._laneatt
+    
+    # MQTT에 보낼 detected 페이로드 최소 메타데이터 생성
+    def _build_event_meta(self, track_id: int, vtype: ViolationType, speed: float, confidence: Optional[float]=None):
+        return {
+            "schema_version": "v1",
+            "event_id": f"{uuid.uuid4()}",
+            "timestamp": datetime.now().isoformat(),
+            "site_id": self.site_id,
+            "camera_id": self.camera_id,
+            "vehicle_id": track_id,
+            "violation_type": vtype.name.lower(),  # 예: "double_lane_change"
+            "confidence": confidence if confidence is not None else 0.9
+        }
+
     def get_lane_number(self, x_position):
         """X 좌표로부터 차선 번호 (0: 왼쪽, 1: 중앙, 2: 오른쪽)"""
         lane = int(x_position / self.lane_width)
@@ -312,8 +344,7 @@ class ImprovedAbnormalDetector:
                     history['lane_change_frames'].append(self.frame_count)
                     
                     # 실선 여부 체크 (LaneATT 차선 정보 사용)
-                    from pipeline.lane_detector_laneatt import LaneATTDetector
-                    detector = LaneATTDetector()
+                    detector = self._get_laneatt()
                     is_solid = detector.is_solid_line_at_position(lane_info, center[0])
                     
                     if is_solid:
@@ -325,6 +356,14 @@ class ImprovedAbnormalDetector:
                             'description': f'실선 구간에서 차선 변경 (차로 {prev_lane}→{current_lane})',
                             'speed': speed
                         })
+
+                        # MQTT: violation/detected 발행
+                        if self.mqtt and self.mqtt.is_connected:
+                            meta = self._build_event_meta(
+                                track_id, ViolationType.SOLID_LINE_CHANGE, speed,
+                                confidence = history['speed_history'][-1] if history['speed_history'] else 0.9
+                            )
+                            self.mqtt.publish_detected(meta)
                     
                     # === 위반 2: 2개 차로 연속 변경 (1→3차선) ===
                     is_double, from_lane, to_lane = self.detect_double_lane_change(
@@ -340,6 +379,10 @@ class ImprovedAbnormalDetector:
                             'description': f'2개 차로 연속 변경 ({from_lane}→{to_lane}차선)',
                             'speed': speed
                         })
+                        # MQTT: violation/detected 발행
+                        if self.mqtt and self.mqtt.is_connected:
+                            meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
+                            self.mqtt.publish_detected(meta)
                     
                     # === 위반 4: 정체구간 차선변경 ===
                     if is_congested:
@@ -351,6 +394,10 @@ class ImprovedAbnormalDetector:
                             'description': f'정체 구간 차선 변경 (평균 속도: {speed:.1f}km/h)',
                             'speed': speed
                         })
+                        # MQTT: violation/detected 발행
+                        if self.mqtt and self.mqtt.is_connected:
+                            meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
+                            self.mqtt.publish_detected(meta)
             
             # === 위반 5: 안전거리 미확보 (속도-15) ===
             is_unsafe, other_id, distance, required = self.check_unsafe_distance(track, tracks)
@@ -364,6 +411,11 @@ class ImprovedAbnormalDetector:
                     'speed': speed,
                     'other_vehicle_id': other_id
                 })
+                
+                # MQTT: violation/detected 발행
+                if self.mqtt and self.mqtt.is_connected:
+                    meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
+                    self.mqtt.publish_detected(meta)
             
             # === 위반 6: 차선 물기 ===
             if self.is_straddling_lane(track.bbox, lane_info):

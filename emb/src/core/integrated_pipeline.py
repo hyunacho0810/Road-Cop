@@ -16,6 +16,8 @@ from emb.ai_models.pipeline.vehicle_tracking import VehicleTracker
 from emb.ai_models.pipeline.abnormal_driving import ImprovedAbnormalDetector
 from emb.ai_models.pipeline.ocr_processor import LicensePlateDetector
 from emb.ai_models.pipeline.video_clip_extract import VideoClipExtractor
+from emb.mqtt.mqtt_client import MQTTClient
+from typing import Optional
 
 
 class IntegratedPipeline:
@@ -28,7 +30,10 @@ class IntegratedPipeline:
         enable_plate_detection: bool = True,
         enable_clip_saving: bool = True,
         enable_display: bool = True,
-        output_dir: str = "emb/data/outputs/violations"
+        output_dir: str = "emb/data/outputs/violations",
+        mqtt_client: Optional[MQTTClient] = None,
+        site_id: str = "siteA",
+        camera_id: str = "cam01"
     ):
         """
         Args:
@@ -38,11 +43,17 @@ class IntegratedPipeline:
             enable_clip_saving: 영상 클립 저장 활성화 여부
             enable_display: 화면 출력 활성화 여부
             output_dir: 출력 디렉토리
+            mqtt_client: MQTT 클라이언트 (옵션)
+            site_id: 현장 ID
+            camera_id: 카메라 ID
         """
         self.cfg = cfg
         self.enable_plate = enable_plate_detection
         self.enable_clip = enable_clip_saving
         self.enable_display = enable_display
+        self.mqtt_client = mqtt_client
+        self.site_id = site_id
+        self.camera_id = camera_id
 
         # 카메라 및 큐
         self.cap = CsiCapture(cfg)
@@ -78,7 +89,10 @@ class IntegratedPipeline:
         self.abnormal_detector = ImprovedAbnormalDetector(
             frame_width=cfg.width,
             frame_height=cfg.height,
-            fps=cfg.fps
+            fps=cfg.fps,
+            mqtt_client=self.mqtt_client,
+            site_id=self.site_id,
+            camera_id=self.camera_id
         )
 
         # 5. 번호판 인식기 (옵션)
@@ -113,14 +127,40 @@ class IntegratedPipeline:
 
     def capture_loop(self):
         """프레임 캡처 루프 (Producer)"""
-        self.cap.open()
-        print("\n[Capture Thread] 시작됨")
+        try:
+            print("\n[Capture Thread] 카메라 열기 시도...")
+            self.cap.open()
+            print("[Capture Thread] ✅ 카메라 열기 성공!")
+        except Exception as e:
+            print(f"[Capture Thread] ❌ 카메라 열기 실패: {e}")
+            import traceback
+            traceback.print_exc()
+            return
+
+        print("[Capture Thread] 시작됨 - 프레임 읽기 루프 진입")
+        frame_count = 0
 
         while not self.stop_flag.is_set():
             ok, frame = self.cap.read()
+            frame_count += 1
+
             if not ok:
-                print("[Capture] 프레임 읽기 실패")
+                print(f"[Capture] 프레임 읽기 실패 (시도 {frame_count}회)")
+                # 연속 실패 시 재연결 시도
+                if frame_count % 30 == 0:
+                    print("[Capture] 30회 연속 실패 - 카메라 재연결 시도")
+                    try:
+                        self.cap.close()
+                        self.cap.open()
+                        print("[Capture] 재연결 성공")
+                    except Exception as e:
+                        print(f"[Capture] 재연결 실패: {e}")
                 continue
+
+            # 성공 시 카운터 리셋
+            if frame_count > 0 and frame_count % 30 == 0:
+                print(f"[Capture] ✅ {frame_count}번째 프레임 읽기 성공")
+            frame_count = 0  # 성공 카운터 리셋
 
             try:
                 self.q.put(frame, timeout=0.2)
@@ -196,13 +236,23 @@ class IntegratedPipeline:
                     vis_frame = self._visualize(frame, tracks, lane_result, violations, frame_count, t0)
                     cv2.imshow('Road-Cop Violation Detection', vis_frame)
 
-                    # ESC 키로 종료
-                    if cv2.waitKey(1) & 0xFF == 27:
+                    # 첫 프레임에서 윈도우 생성 확인
+                    if frame_count == 1:
+                        print("✅ OpenCV 윈도우 생성 성공 - RealVNC에서 확인하세요!")
+
+                    # ESC 키로 종료 (waitKey 시간 증가)
+                    key = cv2.waitKey(10) & 0xFF  # 1ms → 10ms로 증가
+                    if key == 27:  # ESC
                         print("\n[ESC 키 감지] 종료 중...")
                         self.stop_flag.set()
                         break
                 except cv2.error as e:
                     print(f"\n⚠️  Display 에러 발생 - 화면 출력 비활성화: {e}")
+                    display_available = False
+                except Exception as e:
+                    print(f"\n⚠️  예상치 못한 Display 오류: {e}")
+                    import traceback
+                    traceback.print_exc()
                     display_available = False
 
             # === 7. 진행 상황 콘솔 출력 ===
