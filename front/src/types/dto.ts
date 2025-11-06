@@ -25,13 +25,14 @@ export type LoginRequestDTO = z.infer<typeof LoginRequestDTO>
 /**
  * 비정상주행 타입 정보 DTO
  */
+
+//
 export const ViolationListRequestDTO = z.object({
   cctvId: z.number(),
   page: z.number(),
   size: z.number(),
 })
 
-export type ViolationListRequestDTO = z.infer<typeof ViolationListRequestDTO>
 
 export const ViolationListResponseDTO = z.object({
   items: z.array(z.object({
@@ -47,7 +48,30 @@ export const ViolationListResponseDTO = z.object({
   totalPages: z.number(),
 })
 
+export const ViolationDetailRequestDTO = z.object({
+  cctvId: z.number(),
+  violationId: z.number(),
+})
+
+export const ViolationDetailResponseDTO = z.object({
+  noticeNumber: z.string(),
+  code: z.string(),
+  carNumber: z.string(),
+  violationName: z.string(),
+  detectedAt: z.string(),
+  law: z.string().nullable(),
+  mediaFiles: z.object({
+    sceneImage: z.string(),
+    plateImage: z.string(),
+    carImage: z.string(),
+  }),
+})
+
+export type ViolationListRequestDTO = z.infer<typeof ViolationListRequestDTO>
 export type ViolationListResponseDTO = z.infer<typeof ViolationListResponseDTO>
+export type ViolationDetailRequestDTO = z.infer<typeof ViolationDetailRequestDTO>
+export type ViolationDetailResponseDTO = z.infer<typeof ViolationDetailResponseDTO>
+
 /**
  * CCTV가 감지한 비정상주행 이벤트 DTO
  */
@@ -77,6 +101,37 @@ export type ViolationListResponseDTO = z.infer<typeof ViolationListResponseDTO>
  * 비정상주행 이벤트를 기반으로 발급되는 고지서 정보 DTO
  */
 
+export const NoticeDetailRequestDTO = z.object({
+  noticeNumber : z.string(),
+})
+
+export const NoticeDetailResponseDTO = z.object({
+  detactedAt: z.string(),
+  dueDate: z.string(),
+  fineAmount: z.number(),
+  licensePlate: z.string(),
+  name: z.string(),
+  address: z.string(),
+  phoneNumber: z.string(),
+  law: z.string(),
+  mediaFiles: z.object({
+    car: z.string(),
+    plate: z.string(),
+    scene: z.string(),
+    video: z.string(),
+  }),
+  noticeId: z.number(),
+  noticeNumber: z.string(),
+  qrUrl: z.string(),
+  status: z.string(),
+  violationId: z.number(),
+  violationType: z.string(),
+})
+
+
+
+export type NoticeDetailRequestDTO = z.infer<typeof NoticeDetailRequestDTO>
+export type NoticeDetailResponseDTO = z.infer<typeof NoticeDetailResponseDTO>
 
 /**
  * 관계 데이터를 포함한 고지서 정보 DTO

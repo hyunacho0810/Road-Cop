@@ -3,6 +3,12 @@ import { dev } from "@/lib/dev"
 import { useKakaoLoader as useKakaoLoaderOrigin } from "react-kakao-maps-sdk"
 import { useNavigate } from "react-router-dom"
 
+/**
+ * 카카오맵 로드 훅
+ * @see {@link https://react-kakao-maps-sdk.jaeseokim.dev/}
+ * @see {@link https://apis.map.kakao.com/web/sample/mapRelayout/}
+ */
+
 export default function useKakaoLoader() {
   const navigate = useNavigate()
 
