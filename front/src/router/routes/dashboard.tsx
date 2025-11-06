@@ -28,7 +28,7 @@ export const dashboardRoutes: RouteObject[] = [
     ),
   },
   {
-    path: 'violations/:id',
+    path: 'violations/:cctvId',
     element: (
       <ProtectedRoute>
           <ViolationDetail />

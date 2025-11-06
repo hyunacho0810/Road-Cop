@@ -29,7 +29,11 @@ export const CCTVSchema = z.object({
   externalKey: z.string(), // 외부제공 CCTV ID
   xCoord: z.number(), // X좌표
   yCoord: z.number(), // Y좌표
-  address: z.string().nullable() // CCTV 실제 주소
+  address: z.string().nullable(), // CCTV 실제 주소
+  deviceToken: z.string().nullable(), // 엣지 디바이스 통신 인증용 JWT 토큰
+  tokenIssuedAt: z.string().nullable(), // 토큰 발급 시각
+  lastHeartbeat: z.string().nullable(), // 마지막 통신 시각
+  isActive: z.boolean() // 디바이스 활성화 상태
 })
 
 export type CCTV = z.infer<typeof CCTVSchema>
@@ -119,7 +123,9 @@ export type ViolationEventWithRelations = z.infer<typeof ViolationEventWithRelat
  */
 export const FileType = z.enum([
   "VIDEO", // 영상
-  "IMAGE" // 이미지
+  "PLATE_IMG", // 차량번호 이미지
+  "CAR_IMG", // 차량 이미지
+  "SCENE_IMG" // 장면 이미지
 ])
 
 export type FileTypeType = z.infer<typeof FileType>
@@ -129,8 +135,8 @@ export type FileTypeType = z.infer<typeof FileType>
  */
 export const MediaFileSchema = z.object({
   id: z.number(),
-  eventFk: z.number().nullable(), // 비정상주행 이벤트 FK
-  fileType: FileType, // 파일 타입: 영상 or 이미지
+  violationFk: z.number().nullable(), // 비정상주행 이벤트 FK
+  fileType: FileType, // 파일 타입: VIDEO / PLATE_IMG / CAR_IMG / SCENE_IMG
   filePathS3: z.string(), // S3에 저장된 파일 경로
   fileName: z.string(), // S3에 저장된 파일 이름
   fileSize: z.number(), // 파일 크기 (bytes)
@@ -147,7 +153,7 @@ export const CarInfoSchema = z.object({
   carType: z.string(), // 차량 종류
   name: z.string(), // 소유자 이름
   address: z.string(), // 소유자 주소
-  phoneNumber: z.number() // 소유자 전화번호
+  phoneNumber: z.string() // 소유자 전화번호
 })
 
 export type CarInfo = z.infer<typeof CarInfoSchema>
@@ -169,7 +175,7 @@ export type VideoQR = z.infer<typeof VideoQRSchema>
  */
 export const NoticeSchema = z.object({
   id: z.number(),
-  eventFk: z.number().nullable(), // 비정상주행 이벤트 FK
+  violationFk: z.number().nullable(), // 비정상주행 이벤트 FK
   stationFk: z.number().nullable(), // 경찰서 FK
   carFk: z.string().nullable(), // 차량번호 FK
   qrFk: z.string().nullable(), // QR코드 고유 토큰 FK
@@ -192,3 +198,4 @@ export const NoticeWithRelationsSchema = NoticeSchema.extend({
 })
 
 export type NoticeWithRelations = z.infer<typeof NoticeWithRelationsSchema>
+ 

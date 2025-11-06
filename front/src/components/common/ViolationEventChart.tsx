@@ -14,80 +14,63 @@ const chartPalette = [
   "var(--color-chart-7)"
 ]
 
-/**
- * TODO: 실제 데이터 연동 필요
- */
-const violationCounts: Record<ViolationCodeType, number> = {
-  NO_TURN_SIGNAL: 18,
-  SOLID_LINE_CHANGE: 15,
-  SIMULTANEOUS_LANE_CHANGE: 12,
-  LANE_CROSSING: 9,
-  DOUBLE_LANE_CHANGE: 14,
-  CONGESTED_LANE_CHANGE: 12,
-  UNSAFE_DISTANCE_CHANGE: 16
-}
+export default function ViolationEventChart({ totalCount, todayByType }: Readonly<{
+  totalCount: number
+  todayByType: {
+    typeCode: string
+    typeName: string
+    count: number
+  }[]
+}>) {
+  
+  /**
+   * 위반 코드별 건수 정렬 (todayByType 배열에서 데이터 추출)
+   */
+  const sortedByCount = todayByType
+    .map((item) => ({
+      code: item.typeCode as ViolationCodeType,
+      count: item.count,
+      typeName: item.typeName
+    }))
+    .sort((a, b) => b.count - a.count)
 
-/**
- * chart 렌더링 확인을 위한 임시 데이터
- */
-const zeroViolationCounts: Record<ViolationCodeType, number> = {
-  NO_TURN_SIGNAL: 0,
-  SOLID_LINE_CHANGE: 0,
-  SIMULTANEOUS_LANE_CHANGE: 0,
-  LANE_CROSSING: 0,
-  DOUBLE_LANE_CHANGE: 0,
-  CONGESTED_LANE_CHANGE: 0,
-  UNSAFE_DISTANCE_CHANGE: 0
-}
-
-
-/**
- * 위반 코드별 건수 정렬
- */
-const sortedByCount = (Object.keys(ViolationCodeList) as ViolationCodeType[])
-  .map((code) => ({ code, count: violationCounts[code] ?? 0 }))
-  .sort((a, b) => b.count - a.count)
-  .slice(0, 7)
-
-/**
- * 위반 코드별 색상 할당
- */
-const rankColorByCode = sortedByCount.reduce<Record<ViolationCodeType, string>>((acc, item, index) => {
-  acc[item.code] = chartPalette[index] ?? chartPalette[chartPalette.length - 1]
-  return acc
-}, {} as Record<ViolationCodeType, string>)
-
-
-/**
- * 위반 코드별 건수 데이터 생성
- */
-const chartData = sortedByCount.map((item) => ({
-  code: item.code,
-  label: ViolationCodeList[item.code],
-  count: item.count,
-  fill: rankColorByCode[item.code]
-}))
-
-const totalCount = chartData.reduce((acc, curr) => acc + curr.count, 0)
-
-/**
- * 위반 코드별 건수 데이터 생성
- */
-const chartConfig: ChartConfig = {
-  totalViolation: {
-    label: "총 위반 건수",
-  },
-  ...Object.entries(ViolationCodeList).reduce((acc, [code, label]) => {
-    const typedCode = code as ViolationCodeType
-    acc[typedCode] = {
-      label,
-      color: rankColorByCode[typedCode] ?? "#e5e7eb" // 데이터가 0이거나 순위 밖이면 중립색
-    }
+  /**
+   * 위반 코드별 색상 할당
+   */
+  const rankColorByCode = sortedByCount.reduce<Record<ViolationCodeType, string>>((acc, item, index) => {
+    acc[item.code] = chartPalette[index] ?? chartPalette[chartPalette.length - 1]
     return acc
-  }, {} as Record<string, { label: string; color: string }>),
-} satisfies ChartConfig
+  }, {} as Record<ViolationCodeType, string>)
 
-export default function ViolationEventChart() {
+  /**
+   * 위반 코드별 건수 데이터 생성
+   */
+  const chartData = sortedByCount.map((item) => ({
+    code: item.code,
+    label: item.typeName,
+    count: item.count,
+    fill: rankColorByCode[item.code]
+  }))
+
+
+  /**
+   * 위반 코드별 건수 데이터 생성
+   */
+  const chartConfig: ChartConfig = {
+    totalViolation: {
+      label: "총 위반 건수",
+    },
+    ...Object.entries(ViolationCodeList).reduce((acc, [code, label]) => {
+      const typedCode = code as ViolationCodeType
+      acc[typedCode] = {
+        label,
+        color: rankColorByCode[typedCode] ?? "#e5e7eb" // 데이터가 0이거나 순위 밖이면 중립색
+      }
+      return acc
+    }, {} as Record<string, { label: string; color: string }>),
+  } satisfies ChartConfig
+
+  
   return (
     <div className="p-4">
       {/* 제목 렌더링 */}

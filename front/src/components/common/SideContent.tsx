@@ -1,4 +1,4 @@
-import { Sheet, SheetClose, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 
 /**
  * 
@@ -20,7 +20,7 @@ interface SideContentProps {
   overlay?: boolean
   side?: "top" | "right" | "bottom" | "left"
   className?: string
-  showClose?: boolean
+  noPortal?: boolean
 }
 
 export function SideContent({
@@ -31,27 +31,26 @@ export function SideContent({
   overlay = true,
   side = "right",
   className,
-  showClose = true,
+  noPortal = false,
 }: Readonly<SideContentProps>) {
   return (
-    <Sheet open={open} onOpenChange={onOpenChange}>
+    <Sheet open={open} onOpenChange={onOpenChange} modal={!noPortal}>
       <SheetContent
         side={side}
         overlay={overlay}
+        noPortal={noPortal}
         className={
-          "inset-y-4 right-4 h-[calc(100%-2rem)] w-[360px] sm:w-[420px] rounded-xl border shadow-2xl bg-white " +
+          (noPortal
+            ? "inset-y-2 right-4 h-[calc(100%-6rem)] "
+            : "inset-y-0 right-0 h-full ") +
+          "w-[330px] sm:w-[500px] rounded-xl border shadow-2xl bg-white " +
           (className ?? "")
         }
       >
-        <SheetHeader className="flex items-center justify-between p-4 flex-shrink-0">
-          <SheetTitle>{title}</SheetTitle>
-          {/* {showClose ? (
-            <SheetClose className="inline-flex items-center justify-center rounded-md border px-2.5 py-1.5 text-sm hover:bg-muted" aria-label="Close">
-              ✕
-            </SheetClose>
-          ) : null} */}
+        <SheetHeader className="flex justify-between flex-shrink-0">
+          <SheetTitle className="text-2xl font-bold">{title}</SheetTitle>
         </SheetHeader>
-        <div className="p-4 overflow-y-auto flex-1">{children}</div>
+        <div className="overflow-y-auto flex-1">{children}</div>
       </SheetContent>
     </Sheet>
   )
