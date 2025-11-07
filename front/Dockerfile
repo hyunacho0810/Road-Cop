@@ -16,7 +16,7 @@ RUN npm ci --legacy-peer-deps
 COPY . .
 
 # 빌드 시 환경변수 설정 (docker-compose에서 주입)
-ARG VITE_API_BASE_URL
+ARG VITE_API_BASE_URL=/api
 ARG VITE_CCTV_URL
 ARG VITE_KAKAO_MAP_API_KEY
 
