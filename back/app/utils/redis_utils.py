@@ -1,17 +1,17 @@
 import redis
 from fastapi import HTTPException, status
 from datetime import timedelta
+import os
+from dotenv import load_dotenv
 
-# Redis configuration
-REDIS_HOST = "localhost"  # Adjust as needed
-REDIS_PORT = 6379  # Default Redis port
-REDIS_DB = 0
+load_dotenv()
+REDIS_HOST = os.getenv("REDIS_HOST")
+REDIS_PORT = os.getenv("REDIS_PORT")
+REDIS_DB = os.getenv("REDIS_DB")
+TOKEN_BLACKLIST_PREFIX = os.getenv("TOKEN_BLACKLIST_PREFIX")
 
 # Create Redis client
 redis_client = redis.Redis(host=REDIS_HOST, port=REDIS_PORT, db=REDIS_DB)
-
-# Blacklist prefix for tokens
-TOKEN_BLACKLIST_PREFIX = "token_blacklist:"
 
 def blacklist_token(token: str, expires_in: int = 3600):
     """

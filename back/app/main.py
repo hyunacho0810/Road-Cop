@@ -8,7 +8,7 @@ import app.models as models
 from app.database import engine
 import uvicorn
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-from app.utils.mqtt_manager import mqtt_client
+# from app.utils.mqtt_manager import mqtt_client
 
 # 라우터 import 추가
 from app.routers import auth, violations, notices, dashboards, ws_dashboard, violations_mqtt
@@ -24,7 +24,7 @@ origins = [
     "https://k13a302.p.ssafy.io",
 ]
 
-mqtt_client.init_app(app)
+# mqtt_client.init_app(app)
 
 # CORS 설정
 app.add_middleware(

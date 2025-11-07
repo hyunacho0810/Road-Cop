@@ -83,25 +83,21 @@ def verify_token(token: str) -> Optional[Dict]:
 
 
 def verify_station_token(token: str) -> Dict:
-    """
-    경찰서 JWT 토큰 검증 (HTTPException 발생)
+    """경찰서 JWT 토큰 검증"""
+    # Redis 블랙리스트 체크
+    if is_token_blacklisted(token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="로그아웃된 토큰입니다."
+        )
 
-    Args:
-        token: JWT 토큰 문자열
-
-    Returns:
-        payload dict
-
-    Raises:
-        HTTPException: 토큰이 유효하지 않거나 만료된 경우
-    """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
         if not payload.get("station_id"):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token: station_id missing"
+                detail="station_id가 없습니다."
             )
 
         return payload
@@ -116,6 +112,7 @@ def verify_station_token(token: str) -> Dict:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="올바르지 않은 토큰입니다."
         )
+
 
 def verify_refresh_token(token: str) -> Optional[Dict]:
     """
@@ -164,6 +161,7 @@ def regenerate_access_token(refresh_token: str) -> Optional[str]:
     # 새 액세스 토큰 생성 (기본 만료 시간 사용)
     return create_access_token(access_token_data)
 
+
 def handle_token_refresh(refresh_token: str) -> Optional[str]:
     """
     Attempt to generate a new access token using a valid refresh token
@@ -186,25 +184,6 @@ def handle_token_refresh(refresh_token: str) -> Optional[str]:
 
     return new_access_token
 
-"""
-# TODO 권한 필요한 요청에 대해서 verify 코드 추가
-@app.some_route()
-def protected_route(token: str):
-    try:
-        # Verify access token
-        payload = verify_station_token(token)
-        # Proceed with request
-    except HTTPException as e:
-        if e.status_code == 401:
-            # Attempt to refresh token
-            new_token = handle_token_refresh(refresh_token)
-            if new_token:
-                # Retry the request with new token
-                return retry_request_with_new_token(new_token)
-            else:
-                # If refresh fails, require re-authentication
-                raise HTTPException(status_code=401, detail="Re-authentication required")
-"""
 # ==================== get current station =============
 
 class CurrentStation:
@@ -216,16 +195,26 @@ def get_current_station(
     creds: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
 ) -> CurrentStation:
-    payload = verify_station_token(creds.credentials)
+    token = creds.credentials
+
+    # 1. Redis 블랙리스트 체크 (로그아웃된 토큰인지)
+    if is_token_blacklisted(token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="로그아웃된 토큰입니다."
+        )
+
+    # 2. 토큰 검증
+    payload = verify_station_token(token)
     station_id = payload.get("station_id")
-    station_code = payload.get("sub")
 
-    if not station_id or not station_code:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed token payload")
-
+    # 3. DB 검증
     ps = db.get(PoliceStation, station_id)
-    if not ps or ps.station_code != station_code:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found or mismatched")
+    if not ps:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="유효하지 않은 계정입니다."
+        )
 
     return CurrentStation(id=ps.id, code=ps.station_code)
 
