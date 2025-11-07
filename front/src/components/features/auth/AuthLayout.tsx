@@ -7,7 +7,7 @@ export default function AuthLayout() {
       {/* Background layer */}
       <BackgroundDeco />
       {/* Foreground content */}
-      <div className="relative z-10">
+      <div className="relative z-10 page-body-center h-screen">
         <Outlet />
       </div>
     </div>

@@ -291,9 +291,16 @@ html {
   width: 100%;
   display: flex;
   flex-direction: column;
+}
+
+.page-body-center {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
   align-items: center;
 }
+
 
 .has-header {
   flex-grow: 1;

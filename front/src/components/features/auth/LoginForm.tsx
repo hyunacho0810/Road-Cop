@@ -5,7 +5,7 @@ import Typography from "@/components/ui/typography";
 
 export default function LoginForm() {
   return (
-    <div className="section min-w-[25vw] gap-8">
+    <div className="section min-w-[25vw] gap-4">
     <div className="flex items-center w-full">
       <Label htmlFor="stationCode" className="min-w-[20vw] md:min-w-[10vw] xl:min-w-[5vw]">
         경찰서 코드
