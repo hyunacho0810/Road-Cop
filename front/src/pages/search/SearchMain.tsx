@@ -1,6 +1,6 @@
 import { useState } from "react"
 import SearchBar from "@/components/common/SearchBar"
-import NoticeDetail from "./NoticeDetail"
+import NoticeDetail from "@/components/features/search/NoticeDetail"
 
 export default function SearchMain() {
   const [searchQuery, setSearchQuery] = useState("")

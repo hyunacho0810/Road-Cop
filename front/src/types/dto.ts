@@ -26,7 +26,7 @@ export type LoginRequestDTO = z.infer<typeof LoginRequestDTO>
  * 비정상주행 타입 정보 DTO
  */
 
-//
+
 export const ViolationListRequestDTO = z.object({
   cctvId: z.number(),
   page: z.number(),
@@ -72,30 +72,24 @@ export type ViolationListResponseDTO = z.infer<typeof ViolationListResponseDTO>
 export type ViolationDetailRequestDTO = z.infer<typeof ViolationDetailRequestDTO>
 export type ViolationDetailResponseDTO = z.infer<typeof ViolationDetailResponseDTO>
 
-/**
- * CCTV가 감지한 비정상주행 이벤트 DTO
- */
-
-/**
- * 관계 데이터를 포함한 비정상주행 이벤트 DTO
- */
-
-
-
-/**
- * 비정상주행 관련 영상/이미지 파일 정보 DTO
- */
-
-
-/**
- * TCS 경찰교통전산을 가정한 차량 정보 DTO
- */
 
 
 /**
  * S3에 저장된 비정상주행 이벤트 영상 조회를 위한 QR코드 정보 DTO
  */
+export const VideoQRNoticeRequestDTO = z.object({
+  noticeId: z.string(),
+  qrToken: z.string(),
+})
 
+export const VideoQRNoticeResponseDTO = z.object({
+  noticeNumber: z.string(),
+  videoUrl: z.string(),
+  expiresAt: z.string(),
+})
+
+export type VideoQRNoticeRequestDTO = z.infer<typeof VideoQRNoticeRequestDTO>
+export type VideoQRNoticeResponseDTO = z.infer<typeof VideoQRNoticeResponseDTO>
 
 /**
  * 비정상주행 이벤트를 기반으로 발급되는 고지서 정보 DTO
@@ -131,7 +125,3 @@ export const NoticeDetailResponseDTO = z.object({
 
 export type NoticeDetailRequestDTO = z.infer<typeof NoticeDetailRequestDTO>
 export type NoticeDetailResponseDTO = z.infer<typeof NoticeDetailResponseDTO>
-
-/**
- * 관계 데이터를 포함한 고지서 정보 DTO
- */

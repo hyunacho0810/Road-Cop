@@ -1,16 +1,17 @@
-import { NoticeDetailResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
+import { NoticeDetailResponseDTO, VideoQRNoticeResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
 import { formatDateTime, formatFineAmount } from "@/utils/format"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
-type InfoSectionType = "violation" | "car" | "notice"
+type InfoSectionType = "violation" | "car" | "notice" | "video-qr"
 
 interface InfoSectionProps {
   type: InfoSectionType
   violationData?: ViolationDetailResponseDTO
   noticeData?: NoticeDetailResponseDTO
+  videoQrData?: VideoQRNoticeResponseDTO
 }
 
-export default function InfoSection({ type, violationData, noticeData }: Readonly<InfoSectionProps>) {
+export default function InfoSection({ type, violationData, noticeData, videoQrData }: Readonly<InfoSectionProps>) {
   const getItems = () => {
     if (type === "violation" && violationData) {
       return [
@@ -90,6 +91,20 @@ export default function InfoSection({ type, violationData, noticeData }: Readonl
         }
       ]
     }
+    if (type === "video-qr" && videoQrData) {
+      return [
+        {
+          id: 1,
+          title: "고지서 번호",
+          description: videoQrData.noticeNumber
+        },
+        {
+          id: 2,
+          title: "과태료 납부 기한",
+          description: formatDateTime(videoQrData.expiresAt)
+        }
+      ]
+    }
 
     return []
   }
@@ -105,9 +120,7 @@ export default function InfoSection({ type, violationData, noticeData }: Readonl
               <TableCell className="font-bold text-police-blue bg-gray-50 px-4 whitespace-normal">
                 {item.title}
               </TableCell>
-              <TableCell className="text-default-black whitespace-normal break-words">
-                {item.description}
-              </TableCell>
+              <TableCell className="text-default-black whitespace-normal break-words">{item.description}</TableCell>
             </TableRow>
           ))}
         </TableBody>

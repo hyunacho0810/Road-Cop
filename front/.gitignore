@@ -32,3 +32,6 @@ dist-ssr
 
 # env
 .env*
+
+# typescript
+tsconfig.tsbuildinfo

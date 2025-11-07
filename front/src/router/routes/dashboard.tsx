@@ -14,17 +14,18 @@ export const dashboardRoutes: RouteObject[] = [
         index: true,
         element: (
           <ProtectedRoute>
-              <DashboardMain />
+            <DashboardMain />
           </ProtectedRoute>
         ),
-  },
-  {
-    path: 'violations/:cctvId',
-    element: (
-      <ProtectedRoute>
-          <ViolationList />
-      </ProtectedRoute>
-    ),
-  },
+      },
+      {
+        path: 'violations/:cctvId',
+        element: (
+          <ProtectedRoute>
+            <ViolationList />
+          </ProtectedRoute>
+        ),
+      },
+    ]
+  }
 ]
-  }]

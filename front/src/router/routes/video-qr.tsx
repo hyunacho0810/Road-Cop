@@ -7,7 +7,7 @@ const VideoQRMain = withSuspense(lazy(() => import('@/pages/video-qr/VideoQRMain
 
 export const videoQRRoutes: RouteObject[] = [
   {
-    path: 'video-qr',
+    path: 'notices/:noticeId/video-qr',
     element: (
       <ProtectedRoute>
           <VideoQRMain />

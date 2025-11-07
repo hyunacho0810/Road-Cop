@@ -48,7 +48,7 @@ export default function SearchBar({
           placeholder={placeholder}
           value={value}
           onChange={(e) => handleChange(e.target.value)}
-          className="min-w-[50vw] min-h-[60px] pr-16 text-lg bg-default-white border-border rounded-full shadow-sm focus-visible:ring-1 focus-visible:ring-background-gray my-4"
+          className="min-w-[40vw] min-h-[60px] pr-16 text-lg bg-default-white border-border rounded-full shadow-sm focus-visible:ring-1 focus-visible:ring-background-gray my-4"
         />
         <div className="absolute inset-y-0 right-3 flex items-center gap-2">
           {mode === "search" ? (

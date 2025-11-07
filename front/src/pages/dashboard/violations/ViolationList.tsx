@@ -11,7 +11,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { ViolationListMockData } from "@/mocks/data/Violation"
 import Typography from "@/components/ui/typography"
 import { Button } from "@/components/ui/button"
-import { ArrowLeft } from "lucide-react"
+import { ChevronLeft } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
 import { usePagination } from "@/hooks/usePagination"
 import { Dialog, DialogTrigger } from "@/components/ui/dialog"
@@ -41,25 +41,23 @@ export default function ViolationList() {
   }
 
   return (
-    <div className="w-full p-4 bg-default-white flex flex-col">
-      {/* 위반 내역 리스트 타이틀 */}
-      <div className="flex items-center justify-center py-2 mb-2 relative flex-shrink-0">
-        <div
-          className="absolute left-0 flex flex-row gap-2 items-center cursor-pointer hover:text-police-blue"
-          onClick={handleGoBack}
-        >
-          <ArrowLeft className="w-5 h-5" />
-          <Typography type="h4" className="text-center">
-            돌아가기
+    <div className="w-full  p-2 bg-default-white flex flex-col flex-1 ">
+      <div className="w-[80%] mx-auto flex-1 flex flex-col min-h-0 ">
+        {/* 위반 내역 리스트 타이틀 */}
+        <div className="flex flex-row gap-4 items-center py-4">
+          <Button
+            variant="outline"
+            size="sm"
+            className="flex flex-row gap-2 items-center cursor-pointer"
+            onClick={handleGoBack}
+          >
+            <ChevronLeft className="w-4 h-4" />
+          </Button>
+          <Typography type="h2">
+            <span className="text-police-blue">{ViolationListMockData.cctvName}</span> 위반 내역 리스트
           </Typography>
         </div>
-        <Typography type="h2" className="text-center">
-          <span className="text-police-blue">{ViolationListMockData.cctvName}</span> 위반 내역 리스트
-        </Typography>
-      </div>
-
-      {/* 위반 목록 */}
-      <div className="w-[80%] mx-auto flex-1 flex flex-col min-h-0">
+        {/* 위반 목록 */}
         <Table className="w-full [&_table]:table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
