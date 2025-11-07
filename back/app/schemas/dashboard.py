@@ -21,28 +21,31 @@ class DashboardResponse(BaseSchema):
 
     model_config = ConfigDict(
         json_schema_extra={
-            "success": True,
-            "data": {
-                "items": [
-                    {
-                        "id": 2,
-                        "name": "강남대로 CCTV 2",
-                        "xCoord": 127.0286,
-                        "yCoord": 37.4984,
-                        "externalKind": "GN",
-                        "externalKey": "CCTV-GL-002",
-                        "address": "서울 강남구 강남대로 2"
-                    },
-                    {
-                        "id": 1,
-                        "name": "강남대로 CCTV 1",
-                        "xCoord": 127.0276,
-                        "yCoord": 37.4979,
-                        "externalKind": "GN",
-                        "externalKey": "CCTV-GL-001",
-                        "address": "서울 강남구 강남대로 1"
-                    }
-                ]
+            "example": {
+                "success": True,
+                "data": {
+                    "items": [
+                        {
+                            "id": 2,
+                            "name": "강남대로 CCTV 2",
+                            "xCoord": 127.0286,
+                            "yCoord": 37.4984,
+                            "externalKind": "GN",
+                            "externalKey": "CCTV-GL-002",
+                            "address": "서울 강남구 강남대로 2"
+                        },
+                        {
+                            "id": 1,
+                            "name": "강남대로 CCTV 1",
+                            "xCoord": 127.0276,
+                            "yCoord": 37.4979,
+                            "externalKind": "GN",
+                            "externalKey": "CCTV-GL-001",
+                            "address": "서울 강남구 강남대로 1"
+                        }
+                    ]
+                }
             }
+
         }
     )
