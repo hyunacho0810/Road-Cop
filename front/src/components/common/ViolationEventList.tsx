@@ -3,7 +3,7 @@ import Typography from "@/components/ui/typography"
 import { ViolationEventListDataProps } from "@/mocks/data/Violation"
 
 
-export default function ViolationEventList({ violationEventList }: ViolationEventListDataProps) {
+export default function ViolationEventList({ violationEventList }: Readonly<ViolationEventListDataProps>) {
   return (
     <div className="p-4">
       <Typography type="h2">비정상 주행 탐지 내역</Typography>
