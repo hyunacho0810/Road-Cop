@@ -12,14 +12,20 @@ COPY package*.json ./
 # 의존성 설치
 RUN npm ci --legacy-peer-deps
 
-# 소스 코드 복사
+# 소스 코드 복사 (.env 파일은 .dockerignore로 제외됨)
 COPY . .
 
-# 빌드 시 환경변수 설정 (런타임에 주입 가능하도록 placeholder 사용)
-ARG VITE_API_BASE_URL=/api
-ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+# 빌드 시 환경변수 설정 (docker-compose에서 주입)
+ARG VITE_API_BASE_URL
+ARG VITE_CCTV_URL
+ARG VITE_KAKAO_MAP_API_KEY
 
-# 프로덕션 빌드
+# ARG를 ENV로 변환하여 빌드 시 사용
+ENV VITE_API_BASE_URL=$VITE_API_BASE_URL
+ENV VITE_CCTV_URL=$VITE_CCTV_URL
+ENV VITE_KAKAO_MAP_API_KEY=$VITE_KAKAO_MAP_API_KEY
+
+# 프로덕션 빌드 (ENV 변수를 읽어서 번들에 포함)
 RUN npm run build
 
 # ========================================

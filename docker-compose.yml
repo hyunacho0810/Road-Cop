@@ -91,7 +91,9 @@ services:
       context: ./front
       dockerfile: Dockerfile
       args:
-        VITE_API_BASE_URL: /api
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        VITE_CCTV_URL: ${VITE_CCTV_URL}
+        VITE_KAKAO_MAP_API_KEY: ${VITE_KAKAO_MAP_API_KEY}
     container_name: frontend-static
     networks:
       - app-network
