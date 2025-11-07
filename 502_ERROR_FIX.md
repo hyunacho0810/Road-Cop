@@ -1,8 +1,10 @@
-# 502 Bad Gateway 에러 해결 완료 ✅
+# 502 Bad Gateway & Not Found 에러 해결 완료 ✅
 
 ## 🔍 문제 원인
 
-### 핵심 문제: Nginx proxy_pass 경로 문제
+### 문제 1: Nginx proxy_pass 경로 문제 (502 에러)
+
+### 문제 2: FastAPI 라우터 prefix 불일치 (404 Not Found)
 
 **기존 설정:**
 ```nginx
@@ -43,36 +45,59 @@ FastAPI: /api/violations 라우트 없음 (실제는 /violations)
 
 ## ✅ 해결 방법
 
-### 수정 1: proxy_pass에 trailing slash 추가
+### 수정 1: `/api/health` 전용 location 추가
+
+```nginx
+location /api/health {
+    proxy_pass http://$service_url/health;
+}
+```
+
+### 수정 2: `/api/` → `/api/v1/` rewrite 규칙 추가
 
 **변경 전:**
 ```nginx
 location /api/ {
-    proxy_pass http://$service_url;
+    proxy_pass http://$service_url/;
 }
 ```
 
 **변경 후:**
 ```nginx
 location /api/ {
-    proxy_pass http://$service_url/;  # ← / 추가!
+    rewrite ^/api/(.*)$ /api/v1/$1 break;
+    proxy_pass http://$service_url;
 }
 ```
 
 ### 동작 방식
 
+**일반 API 요청:**
 ```
 브라우저: /api/violations
     ↓
 Nginx location /api/ 매칭
     ↓
-proxy_pass http://backend-blue:8000/
+rewrite: /api/violations → /api/v1/violations
     ↓
-/api/ 제거하고 나머지 경로 전달: /violations
+proxy_pass http://backend-blue:8000
     ↓
-실제 전달: http://backend-blue:8000/violations
+실제 전달: http://backend-blue:8000/api/v1/violations
     ↓
-FastAPI: /violations 라우트 찾음 ✅
+FastAPI: /api/v1/violations 라우트 찾음 ✅
+    ↓
+200 OK
+```
+
+**헬스체크 요청:**
+```
+브라우저: /api/health
+    ↓
+Nginx location /api/health 매칭 (우선순위 높음)
+    ↓
+proxy_pass http://backend-blue:8000/health
+    ↓
+FastAPI: /health 라우트 찾음 ✅
     ↓
 200 OK
 ```
