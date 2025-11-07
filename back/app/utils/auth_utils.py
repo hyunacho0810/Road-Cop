@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import PoliceStation, VideoQR
+from app.utils.redis_utils import is_token_blacklisted
 
 load_dotenv()
 
@@ -115,6 +116,96 @@ def verify_station_token(token: str) -> Dict:
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="올바르지 않은 토큰입니다."
         )
+
+def verify_refresh_token(token: str) -> Optional[Dict]:
+    """
+      리프레시 토큰 검증
+
+    Args:
+      token: JWT 토큰 문자열
+
+    Returns:
+      payload dict 또는 None
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+
+        # 리프레시 토큰인지 확인
+        if payload.get("type") != "refresh":
+          return None
+
+        return payload
+    except (ExpiredSignatureError, InvalidTokenError):
+        return None
+
+
+def regenerate_access_token(refresh_token: str) -> Optional[str]:
+    """
+    리프레시 토큰을 사용하여 새 액세스 토큰 생성
+
+    Args:
+        refresh_token: 유효한 리프레시 토큰 문자열
+
+    Returns:
+        새로운 액세스 토큰 문자열 또는 None
+    """
+
+    refresh_payload = verify_refresh_token(refresh_token)
+
+    if not refresh_payload:
+        return None
+
+    # 리프레시 토큰의 페이로드에서 필요한 데이터 추출
+    access_token_data = {
+        "station_id": refresh_payload.get("station_id"),
+        "sub": refresh_payload.get("sub")
+    }
+
+    # 새 액세스 토큰 생성 (기본 만료 시간 사용)
+    return create_access_token(access_token_data)
+
+def handle_token_refresh(refresh_token: str) -> Optional[str]:
+    """
+    Attempt to generate a new access token using a valid refresh token
+
+    Args:
+      refresh_token: Current refresh token
+
+    Returns:
+      New access token or None if refresh is not possible
+    """
+    # First, verify the refresh token is valid and not expired
+    refresh_payload = verify_refresh_token(refresh_token)
+
+    if not refresh_payload:
+        # Refresh token is invalid or expired
+        return None
+
+    # Generate a new access token
+    new_access_token = regenerate_access_token(refresh_token)
+
+    return new_access_token
+
+"""
+# TODO 권한 필요한 요청에 대해서 verify 코드 추가
+@app.some_route()
+def protected_route(token: str):
+    try:
+        # Verify access token
+        payload = verify_station_token(token)
+        # Proceed with request
+    except HTTPException as e:
+        if e.status_code == 401:
+            # Attempt to refresh token
+            new_token = handle_token_refresh(refresh_token)
+            if new_token:
+                # Retry the request with new token
+                return retry_request_with_new_token(new_token)
+            else:
+                # If refresh fails, require re-authentication
+                raise HTTPException(status_code=401, detail="Re-authentication required")
+"""
+# ==================== get current station =============
 
 class CurrentStation:
     def __init__(self, id: int, code: str):
