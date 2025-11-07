@@ -16,7 +16,7 @@ export default function SearchBar({
   onChange,
   onSubmit,
   mode = "submit"
-}: SearchBarProps) {
+}: Readonly<SearchBarProps>) {
   const [internalValue, setInternalValue] = useState("")
   const value = controlledValue ?? internalValue
 
@@ -59,7 +59,6 @@ export default function SearchBar({
                     className="h-5 w-5 text-default-black cursor-pointer hover:text-muted-foreground"
                     onClick={handleClear}
                     aria-label="삭제"
-                    role="button"
                   />
                   <span className="sr-only">삭제</span>
                 </>
@@ -68,7 +67,6 @@ export default function SearchBar({
                 className="w-5 h-5 text-default-black cursor-pointer hover:text-muted-foreground"
                 onClick={handleSubmit}
                 aria-label="검색"
-                role="button"
               />
               <span className="sr-only">검색</span>
             </>
@@ -78,7 +76,6 @@ export default function SearchBar({
                 className="w-5 h-5 text-default-black cursor-pointer hover:text-muted-foreground"
                 onClick={handleSubmit}
                 aria-label="제출"
-                role="button"
               />
               <span className="sr-only">제출</span>
             </>

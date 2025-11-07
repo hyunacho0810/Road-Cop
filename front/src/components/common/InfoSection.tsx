@@ -1,6 +1,6 @@
-import { Item, ItemContent, ItemDescription, ItemGroup, ItemTitle } from "@/components/ui/item"
 import { NoticeDetailResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
 import { formatDateTime, formatFineAmount } from "@/utils/format"
+import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
 type InfoSectionType = "violation" | "car" | "notice"
 
@@ -10,7 +10,7 @@ interface InfoSectionProps {
   noticeData?: NoticeDetailResponseDTO
 }
 
-export default function InfoSection({ type, violationData, noticeData }: InfoSectionProps) {
+export default function InfoSection({ type, violationData, noticeData }: Readonly<InfoSectionProps>) {
   const getItems = () => {
     if (type === "violation" && violationData) {
       return [
@@ -46,7 +46,7 @@ export default function InfoSection({ type, violationData, noticeData }: InfoSec
         {
           id: 2,
           title: "위반 일시",
-          description: formatDateTime(noticeData.detactedAt)
+          description: formatDateTime(noticeData.detectedAt)
         },
         {
           id: 3,
@@ -97,17 +97,21 @@ export default function InfoSection({ type, violationData, noticeData }: InfoSec
   const items = getItems()
 
   return (
-    <div className="border border-gray-300 rounded-lg p-4">
-      <ItemGroup className="w-full">
-        {items.map((item) => (
-          <Item key={item.id}>
-            <ItemContent direction="row">
-              <ItemTitle className="text-police-blue font-bold">{item.title}</ItemTitle>
-              <ItemDescription className="text-default-black">{item.description}</ItemDescription>
-            </ItemContent>
-          </Item>
-        ))}
-      </ItemGroup>
+    <div className="border border-gray-300 h-full flex flex-col">
+      <Table>
+        <TableBody>
+          {items.map((item) => (
+            <TableRow key={item.id} className="border-b last:border-b-0">
+              <TableCell className="font-bold text-police-blue bg-gray-50 px-4 whitespace-normal">
+                {item.title}
+              </TableCell>
+              <TableCell className="text-default-black whitespace-normal break-words">
+                {item.description}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
     </div>
   )
 }

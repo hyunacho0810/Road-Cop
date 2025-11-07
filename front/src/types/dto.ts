@@ -106,7 +106,7 @@ export const NoticeDetailRequestDTO = z.object({
 })
 
 export const NoticeDetailResponseDTO = z.object({
-  detactedAt: z.string(),
+  detectedAt: z.string(),
   dueDate: z.string(),
   fineAmount: z.number(),
   licensePlate: z.string(),
@@ -122,7 +122,6 @@ export const NoticeDetailResponseDTO = z.object({
   }),
   noticeId: z.number(),
   noticeNumber: z.string(),
-  qrUrl: z.string(),
   status: z.string(),
   violationId: z.number(),
   violationType: z.string(),

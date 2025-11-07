@@ -43,7 +43,7 @@ export default function ViolationList() {
   return (
     <div className="w-full p-4 bg-default-white flex flex-col">
       {/* 위반 내역 리스트 타이틀 */}
-      <div className="flex items-center justify-center gap-2 py-2 mb-4 relative flex-shrink-0">
+      <div className="flex items-center justify-center py-2 mb-2 relative flex-shrink-0">
         <div
           className="absolute left-0 flex flex-row gap-2 items-center cursor-pointer hover:text-police-blue"
           onClick={handleGoBack}
@@ -59,7 +59,7 @@ export default function ViolationList() {
       </div>
 
       {/* 위반 목록 */}
-      <div className="w-[95%] mx-auto flex-1 flex flex-col min-h-0">
+      <div className="w-[80%] mx-auto flex-1 flex flex-col min-h-0">
         <Table className="w-full [&_table]:table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -80,7 +80,7 @@ export default function ViolationList() {
               // 데이터가 없는 경우 빈 행 렌더링 (레이아웃 유지를 위해)
               if (!violation) {
                 return (
-                  <TableRow key={`empty-${total-index}`} className="py-4">
+                  <TableRow key={`empty-${total - index}`} className="py-4">
                     <TableCell className="font-medium py-4">
                       <span className="opacity-0 select-none pointer-events-none">-</span>
                     </TableCell>
@@ -130,7 +130,7 @@ export default function ViolationList() {
       </div>
 
       {/* 페이지네이션 */}
-      <Pagination className="flex-shrink-0">
+      <Pagination className="flex-shrink-0 mt-2">
         <PaginationContent>
           <PaginationItem>
             <PaginationPrevious
