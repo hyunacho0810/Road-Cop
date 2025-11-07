@@ -62,39 +62,39 @@ print(f"✅ {joined['ADM_NM'].notna().sum()} / {len(joined)} CCTV matched with d
 # ---------------------------
 # 5️⃣ 경찰서 관할구역 텍스트 파싱
 # ---------------------------
-print("🚓 Parsing police station jurisdiction...")
-police_df = pd.read_csv(POLICE_PATH)
+# print("🚓 Parsing police station jurisdiction...")
+# police_df = pd.read_csv(POLICE_PATH)
 
-dong_station_map = {}
-for _, row in police_df.iterrows():
-    station = str(row.get("경찰서명칭") or row.get("police_station") or "").strip()
-    areas_raw = str(row.get("관할구역") or row.get("jurisdiction") or "")
-    # 다양한 구분자 처리
-    areas_raw = areas_raw.replace("·", ",").replace("/", ",").replace(";", ",")
-    areas_raw = areas_raw.replace("(", " ").replace(")", " ")
-    areas = [a.strip() for a in areas_raw.split(",") if a.strip()]
-    for area in areas:
-        clean = area.replace("일부", "").strip()
-        if clean:
-            dong_station_map[clean] = station
+# dong_station_map = {}
+# for _, row in police_df.iterrows():
+#     station = str(row.get("경찰서명칭") or row.get("police_station") or "").strip()
+#     areas_raw = str(row.get("관할구역") or row.get("jurisdiction") or "")
+#     # 다양한 구분자 처리
+#     areas_raw = areas_raw.replace("·", ",").replace("/", ",").replace(";", ",")
+#     areas_raw = areas_raw.replace("(", " ").replace(")", " ")
+#     areas = [a.strip() for a in areas_raw.split(",") if a.strip()]
+#     for area in areas:
+#         clean = area.replace("일부", "").strip()
+#         if clean:
+#             dong_station_map[clean] = station
 
-def find_station(dong_name: str):
-    if pd.isna(dong_name):
-        return None
-    name = str(dong_name)
-    if name in dong_station_map:
-        return dong_station_map[name]
-    for key in dong_station_map:
-        if key and key in name:
-            return dong_station_map[key]
-    return None
+# def find_station(dong_name: str):
+#     if pd.isna(dong_name):
+#         return None
+#     name = str(dong_name)
+#     if name in dong_station_map:
+#         return dong_station_map[name]
+#     for key in dong_station_map:
+#         if key and key in name:
+#             return dong_station_map[key]
+#     return None
 
-joined["station_name"] = joined["ADM_NM"].apply(find_station)
+# joined["station_name"] = joined["ADM_NM"].apply(find_station)
 
 # ---------------------------
 # 6️⃣ 결과 저장
 # ---------------------------
-result = joined[["cctv_id", "location_name", "lon", "lat", "ADM_CD", "ADM_NM", "station_name"]].copy()
+result = joined[["cctv_id", "location_name", "lon", "lat", "ADM_CD", "ADM_NM"]].copy()
 result.to_csv(OUTPUT_PATH, index=False, encoding="utf-8-sig")
 
 print(f"\n🎉 매핑 완료! 결과 저장됨: {OUTPUT_PATH}")
