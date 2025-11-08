@@ -1,0 +1,13 @@
+yolo:
+  model_path: "checkpoints/yolo_crosswalk/best.pt"
+  conf_threshold: 0.3
+  crosswalk_class_id: 80 # ⚠️ 학습된 클래스 ID로 수정
+
+lane:
+  model_path: "checkpoints/laneatt_fixed/best_model_fixed.pth"
+  confidence_threshold: 0.3
+
+tracker:
+  iou_threshold: 0.3
+  max_age: 30
+  min_hits: 3
