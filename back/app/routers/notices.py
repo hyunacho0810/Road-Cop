@@ -1,25 +1,26 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status, Header
 from sqlalchemy.orm import Session
 from datetime import datetime
 
 from app.database import get_db
 from app.models import Notice, VideoQR, MediaFile, ViolationEvent
 from app.schemas.notice import QRVerificationResponse
-from app.schemas.base_schema import ErrorResponse
+from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
 
 router = APIRouter(prefix="/api/v1/notices", tags=["notices"])
 
 @router.get("/{noticeId}/qr",
     response_model=QRVerificationResponse,
     responses={
+        **COMMON_RESPONSES,
         401: {"model": ErrorResponse, "description": "인증 실패"},
         403: {"model": ErrorResponse, "description": "인증 만료"},
-        404: {"model": ErrorResponse, "description": "자료 없음"},
+        404: {"model": ErrorResponse, "description": "자료 없음"}
     }
 )
 def verify_notice_qr(
     noticeId: int,
-    qrToken: str,
+    qrToken: str = Header(..., alias="X-QR-Token"),
     db: Session = Depends(get_db)
 ):
     # Find the notice by ID
@@ -66,6 +67,6 @@ def verify_notice_qr(
         "data": {
             "notice_number": notice.notice_number,
             "video_url": media_file.file_path_s3,
-            "expires_at": video_qr.expires_at
+            "due_date": notice.due_date
         }
     }

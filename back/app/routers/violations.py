@@ -34,7 +34,7 @@ from app.schemas.violation import (
     ViolationDetailData,
     ViolationDetailResponse,
 )
-from app.schemas.base_schema import ErrorResponse
+from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
 region = os.getenv("AWS_REGION")
@@ -47,6 +47,7 @@ bucket_name = os.getenv("S3_BUCKET_NAME")
     status_code=200,
     response_model=CCTVEventResponse,
     responses={
+        **COMMON_RESPONSES,
         400: {"model": ErrorResponse, "description": "최대 페이지 수 초과"},
         403: {"model": ErrorResponse, "description": "CCTV 접근 권한 없음"},
         404: {"model": ErrorResponse, "description": "존재하지 않는 CCTV"}
@@ -140,6 +141,7 @@ def get_cctv_violations(
             status_code=200,
             response_model=ViolationDetailResponse,
             responses={
+                **COMMON_RESPONSES,
                 404: {"model": ErrorResponse, "description": "존재하지 않는 CCTV"}
             }
 )
@@ -198,18 +200,20 @@ def get_violation_details(
     "/search",
     response_model=SearchViolationResponse,
     responses={
+        **COMMON_RESPONSES,
         404: {"model": ErrorResponse, "description": "고지서 없음"}
     }
 )
 async def search_violations(
         noticeNumber: str,  # camelCase
+        me: CurrentStation = Depends(get_current_station),
         db: Session = Depends(get_db)
 ):
     """
     고지서 번호로 위반 이벤트 검색
 
     Query Parameters:
-    - noticeNumber: 고지서 번호 (예: RN-2025-001)
+    - noticeNumber: 고지서 번호 (예: NT-2025-000001)
     """
     # Notice 조회 (violation_event, media_file, video_qr 조인)
     notice = db.query(Notice).options(
@@ -244,3 +248,20 @@ async def search_violations(
             media_files=media
         )
     )
+
+"""
+def generate_notice_number(db: Session, year: int) -> str:
+    # 해당 연도 마지막 번호 조회
+    last_notice = db.query(Notice)\
+        .filter(Notice.notice_number.like(f"RN-{year}-%"))\
+        .order_by(Notice.id.desc())\
+        .first()
+    
+    if last_notice:
+        last_num = int(last_notice.notice_number.split('-')[-1])
+        new_num = last_num + 1
+    else:
+        new_num = 1
+    
+    return f"RN-{year}-{new_num:06d}"
+"""

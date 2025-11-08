@@ -36,3 +36,8 @@ class ErrorResponse(BaseSchema):
             }
         }
     )
+
+COMMON_RESPONSES = {
+    422: {"model": ErrorResponse, "description": "입력값 검증 실패"},
+    500: {"model": ErrorResponse, "description": "서버 내부 오류"}
+}
