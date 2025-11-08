@@ -1,0 +1,401 @@
+"""
+일반 도로 핸들러: 차선 위반 탐지
+
+Type 2: 실선구간 차선변경 (실선을 넘어 차선 변경)
+Type 3: 동시 차로변경 (4초 이내 2대 이상 같은 차선으로)
+Type 4: 차선 물기 (차선 위 3초 이상 주행)
+Type 5: 2개 차로 연속변경 (3초 이내 2번 차선 변경)
+"""
+import numpy as np
+from typing import List, Dict, Optional, Tuple
+from models.tracker import Track
+from pipeline.violation_types import ViolationType
+from utils.geometry import (
+    compute_bbox_bottom_center,
+    point_to_line_distance
+)
+
+
+class LaneInfo:
+    """차선 정보"""
+    def __init__(self, 
+                 lane_id: int,
+                 points: List[Tuple[float, float]],
+                 line_type: str = "실선"):
+        """
+        Args:
+            lane_id: 차선 ID
+            points: 차선 좌표 [(x1,y1), (x2,y2), ...]
+            line_type: "실선" or "점선"
+        """
+        self.lane_id = lane_id
+        self.points = points
+        self.line_type = line_type
+
+
+class NormalRoadHandler:
+    """
+    일반 도로 모드: 차선 위반 탐지
+    """
+    
+    def __init__(self,
+                 fps: float = 15.0,
+                 lane_distance_threshold: float = 30.0,
+                 straddle_time_threshold: float = 3.0,
+                 lane_change_window: float = 3.0,
+                 simultaneous_window: float = 4.0):
+        """
+        Args:
+            fps: 프레임 레이트
+            lane_distance_threshold: 차선 물기 판단 거리 (픽셀)
+            straddle_time_threshold: 차선 물기 최소 시간 (초)
+            lane_change_window: 2개 차로 연속변경 판단 윈도우 (초)
+            simultaneous_window: 동시 차로변경 판단 윈도우 (초)
+        """
+        self.fps = fps
+        self.lane_distance_threshold = lane_distance_threshold
+        self.straddle_time_threshold = straddle_time_threshold
+        self.lane_change_window = lane_change_window
+        self.simultaneous_window = simultaneous_window
+        
+        # 차량별 상태
+        self.vehicle_states: Dict[int, Dict] = {}
+        
+        # 차선 변경 이벤트 기록 (동시 차로변경 판단용)
+        self.lane_change_events: List[Dict] = []  # [{'track_id', 'frame', 'from_lane', 'to_lane'}, ...]
+        
+        print(f"🛣️  NormalRoadHandler 초기화")
+        print(f"  - Lane distance: {lane_distance_threshold}px")
+        print(f"  - Straddle time: {straddle_time_threshold}초")
+        print(f"  - Lane change window: {lane_change_window}초")
+        print(f"  - Simultaneous window: {simultaneous_window}초")
+    
+    def process_frame(self,
+                     tracks: List[Track],
+                     lanes: List[LaneInfo],
+                     frame_idx: int) -> List[Dict]:
+        """
+        프레임 처리: 차선 위반 체크
+        
+        Args:
+            tracks: 활성 추적 리스트
+            lanes: 검출된 차선 리스트
+            frame_idx: 현재 프레임 인덱스
+        
+        Returns:
+            violations: 위반 리스트
+        """
+        violations = []
+        current_time = frame_idx / self.fps
+        
+        if len(lanes) == 0:
+            return violations
+        
+        for track in tracks:
+            track_id = track.track_id
+            bbox = track.bbox
+            
+            # 차량 하단 중심점
+            bottom_center = compute_bbox_bottom_center(bbox)
+            
+            # 차량의 현재 차선 및 차선과의 거리 계산
+            lane_id, distance = self._find_closest_lane(bottom_center, lanes)
+            
+            # 상태 초기화
+            if track_id not in self.vehicle_states:
+                self.vehicle_states[track_id] = {
+                    'current_lane_id': lane_id,
+                    'previous_lane_id': lane_id,
+                    'lane_change_history': [],  # [(frame, from_lane, to_lane), ...]
+                    'straddle_start_frame': None,
+                    'last_update_frame': frame_idx
+                }
+            
+            state = self.vehicle_states[track_id]
+            prev_lane = state['current_lane_id']
+            
+            # 1. 차선 변경 감지
+            if lane_id != prev_lane and prev_lane is not None:
+                # 차선 변경 발생
+                state['lane_change_history'].append((frame_idx, prev_lane, lane_id))
+                
+                # Type 2: 실선구간 차선변경 체크
+                crossed_lane = self._get_crossed_lane(prev_lane, lane_id, lanes)
+                if crossed_lane and crossed_lane.line_type == "실선":
+                    # 실선 넘김!
+                    violation = {
+                        'track_id': track_id,
+                        'violation_type': ViolationType.SOLID_LINE_CROSSING,
+                        'frame_idx': frame_idx,
+                        'bbox': bbox,
+                        'confidence': 0.95,
+                        'metadata': {
+                            'from_lane': prev_lane,
+                            'to_lane': lane_id,
+                            'crossed_lane_id': crossed_lane.lane_id,
+                            'line_type': crossed_lane.line_type
+                        }
+                    }
+                    violations.append(violation)
+                    
+                    print(f"🚨 실선구간 차선변경 위반!")
+                    print(f"  - Track ID: {track_id}")
+                    print(f"  - Lane {prev_lane} → {lane_id} (실선 {crossed_lane.lane_id} 넘김)")
+                
+                # 동시 차로변경 이벤트 기록
+                self.lane_change_events.append({
+                    'track_id': track_id,
+                    'frame': frame_idx,
+                    'time': current_time,
+                    'from_lane': prev_lane,
+                    'to_lane': lane_id
+                })
+                
+                print(f"  🔄 차선 변경: Track {track_id}, Lane {prev_lane} → {lane_id}")
+                
+                # Type 5: 2개 차로 연속변경 체크
+                violation = self._check_double_lane_change(track_id, frame_idx, bbox)
+                if violation:
+                    violations.append(violation)
+            
+            # 2. 차선 물기 감지 (Type 4)
+            if distance <= self.lane_distance_threshold:
+                # 차선 위에 있음
+                if state['straddle_start_frame'] is None:
+                    # 차선 물기 시작
+                    state['straddle_start_frame'] = frame_idx
+                else:
+                    # 차선 물기 지속 시간 계산
+                    start_time = state['straddle_start_frame'] / self.fps
+                    straddle_duration = current_time - start_time
+                    
+                    if straddle_duration >= self.straddle_time_threshold:
+                        # 위반!
+                        violation = {
+                            'track_id': track_id,
+                            'violation_type': ViolationType.LANE_STRADDLING,
+                            'frame_idx': frame_idx,
+                            'bbox': bbox,
+                            'confidence': 0.90,
+                            'metadata': {
+                                'straddle_duration': straddle_duration,
+                                'start_frame': state['straddle_start_frame'],
+                                'lane_id': lane_id,
+                                'distance_to_lane': distance
+                            }
+                        }
+                        violations.append(violation)
+                        
+                        # 중복 방지: 상태 리셋
+                        state['straddle_start_frame'] = None
+                        
+                        print(f"🚨 차선 물기 위반!")
+                        print(f"  - Track ID: {track_id}")
+                        print(f"  - Duration: {straddle_duration:.1f}초")
+            else:
+                # 차선에서 벗어남
+                state['straddle_start_frame'] = None
+            
+            # 상태 업데이트
+            state['previous_lane_id'] = prev_lane
+            state['current_lane_id'] = lane_id
+            state['last_update_frame'] = frame_idx
+        
+        # 3. 동시 차로변경 체크 (Type 3)
+        simultaneous_violations = self._check_simultaneous_lane_change(frame_idx, tracks)
+        violations.extend(simultaneous_violations)
+        
+        # 오래된 이벤트 정리
+        self._cleanup_old_events(current_time)
+        
+        return violations
+    
+    def _find_closest_lane(self, 
+                          point: Tuple[float, float],
+                          lanes: List[LaneInfo]) -> Tuple[Optional[int], float]:
+        """
+        점에서 가장 가까운 차선 찾기
+        
+        Returns:
+            (lane_id, distance): 차선 ID와 거리
+        """
+        if len(lanes) == 0:
+            return None, float('inf')
+        
+        min_distance = float('inf')
+        closest_lane_id = None
+        
+        for lane in lanes:
+            distance = point_to_line_distance(point, lane.points)
+            
+            if distance < min_distance:
+                min_distance = distance
+                closest_lane_id = lane.lane_id
+        
+        return closest_lane_id, min_distance
+    
+    def _get_crossed_lane(self,
+                         from_lane_id: int,
+                         to_lane_id: int,
+                         lanes: List[LaneInfo]) -> Optional[LaneInfo]:
+        """
+        두 차로 사이에서 넘은 차선 찾기
+        
+        Args:
+            from_lane_id: 출발 차로
+            to_lane_id: 도착 차로
+            lanes: 전체 차선 리스트
+        
+        Returns:
+            crossed_lane: 넘은 차선 (LaneInfo) 또는 None
+        """
+        # 인접한 차로인지 확인
+        lane_diff = abs(to_lane_id - from_lane_id)
+        
+        if lane_diff != 1:
+            # 인접하지 않음 (2개 이상 차로 변경)
+            return None
+        
+        # 넘은 차선 ID (두 차로 사이의 차선)
+        if from_lane_id < to_lane_id:
+            # 오른쪽으로 이동
+            crossed_lane_id = from_lane_id
+        else:
+            # 왼쪽으로 이동
+            crossed_lane_id = to_lane_id
+        
+        # 해당 차선 찾기
+        for lane in lanes:
+            if lane.lane_id == crossed_lane_id:
+                return lane
+        
+        return None
+    
+    def _check_double_lane_change(self,
+                                  track_id: int,
+                                  frame_idx: int,
+                                  bbox: List[float]) -> Optional[Dict]:
+        """
+        2개 차로 연속변경 체크 (Type 5)
+        
+        조건: 3초 이내 2번 차선 변경
+        """
+        state = self.vehicle_states[track_id]
+        history = state['lane_change_history']
+        
+        if len(history) < 2:
+            return None
+        
+        # 최근 2개 차선 변경
+        recent_changes = history[-2:]
+        
+        frame1, from1, to1 = recent_changes[0]
+        frame2, from2, to2 = recent_changes[1]
+        
+        # 시간 차이
+        time_diff = (frame2 - frame1) / self.fps
+        
+        if time_diff <= self.lane_change_window:
+            # 위반!
+            return {
+                'track_id': track_id,
+                'violation_type': ViolationType.DOUBLE_LANE_CHANGE,
+                'frame_idx': frame_idx,
+                'bbox': bbox,
+                'confidence': 0.95,
+                'metadata': {
+                    'first_change': {'frame': frame1, 'from': from1, 'to': to1},
+                    'second_change': {'frame': frame2, 'from': from2, 'to': to2},
+                    'time_diff': time_diff
+                }
+            }
+        
+        return None
+    
+    def _check_simultaneous_lane_change(self,
+                                       frame_idx: int,
+                                       tracks: List[Track]) -> List[Dict]:
+        """
+        동시 차로변경 체크 (Type 3)
+        
+        조건: 4초 이내 2대 이상이 같은 차선으로 변경
+        """
+        violations = []
+        current_time = frame_idx / self.fps
+        
+        # 최근 4초 이내 이벤트만
+        recent_events = [
+            e for e in self.lane_change_events
+            if current_time - e['time'] <= self.simultaneous_window
+        ]
+        
+        if len(recent_events) < 2:
+            return violations
+        
+        # 같은 목적 차선으로 변경한 이벤트 그룹화
+        lane_groups: Dict[int, List[Dict]] = {}
+        
+        for event in recent_events:
+            to_lane = event['to_lane']
+            if to_lane not in lane_groups:
+                lane_groups[to_lane] = []
+            lane_groups[to_lane].append(event)
+        
+        # 2대 이상이 같은 차선으로
+        for to_lane, events in lane_groups.items():
+            if len(events) >= 2:
+                # 위반!
+                # 관련된 모든 차량에 대해 위반 기록
+                for event in events:
+                    track_id = event['track_id']
+                    
+                    # 해당 track 찾기
+                    track_bbox = None
+                    for track in tracks:
+                        if track.track_id == track_id:
+                            track_bbox = track.bbox
+                            break
+                    
+                    if track_bbox is None:
+                        continue
+                    
+                    violation = {
+                        'track_id': track_id,
+                        'violation_type': ViolationType.SIMULTANEOUS_LANE_CHANGE,
+                        'frame_idx': frame_idx,
+                        'bbox': track_bbox,
+                        'confidence': 0.90,
+                        'metadata': {
+                            'to_lane': to_lane,
+                            'total_vehicles': len(events),
+                            'events': events
+                        }
+                    }
+                    violations.append(violation)
+                
+                if violations:
+                    print(f"🚨 동시 차로변경 위반!")
+                    print(f"  - Lane {to_lane}로 {len(events)}대 진입")
+        
+        return violations
+    
+    def _cleanup_old_events(self, current_time: float):
+        """오래된 차선 변경 이벤트 정리"""
+        self.lane_change_events = [
+            e for e in self.lane_change_events
+            if current_time - e['time'] <= self.simultaneous_window * 2
+        ]
+    
+    def reset(self):
+        """상태 초기화"""
+        self.vehicle_states.clear()
+        self.lane_change_events.clear()
+    
+    def get_status(self) -> Dict:
+        """현재 상태 반환"""
+        return {
+            'active_vehicles': len(self.vehicle_states),
+            'recent_lane_changes': len(self.lane_change_events)
+        }
+
+
