@@ -1,0 +1,238 @@
+# Road-Cop AI Pipeline Model Specification
+# Optimized configuration for Jetson Nano environment
+
+version: "1.0"
+pipeline_name: "Road-Cop Traffic Violation Detection"
+target_device: "jetson-nano"  # cuda, cpu, jetson-nano
+
+# ====================
+# Input Settings
+# ====================
+input:
+  video:
+    fps: 15  # CCTV input frame rate
+    resolution:
+      width: 1280
+      height: 720
+    format: "mp4"
+
+  camera:
+    default_id: 0
+    resolution:
+      width: 1280
+      height: 720
+
+# ====================
+# Model Settings
+# ====================
+models:
+  # 1. Vehicle Detection Model
+  vehicle_detector:
+    name: "YOLOv8n"
+    type: "object_detection"
+    framework: "ultralytics"
+    model_path: "models/yolov8n.pt"
+    input_size: [640, 640]
+    confidence_threshold: 0.5
+    iou_threshold: 0.45
+    classes: [2, 3, 5, 7]  # car, motorcycle, bus, truck
+    device: "cuda"  # cuda, cpu
+    half_precision: true  # Use FP16 for Jetson optimization
+
+  # 2. Lane Detection Model
+  lane_detector:
+    name: "LaneATT"
+    type: "lane_detection"
+    framework: "pytorch"
+    model_path: "models/laneatt_r34_culane.pt"
+    input_size: [640, 360]
+    max_lanes: 4
+    device: "cuda"
+    fallback: "opencv"  # Use OpenCV if model not available
+
+    # OpenCV fallback parameters
+    opencv_params:
+      canny_low: 50
+      canny_high: 150
+      hough_threshold: 50
+      min_line_length: 50
+      max_line_gap: 150
+      roi_ratio:  # ROI ratios
+        top: 0.6
+        bottom: 1.0
+        left: 0.1
+        right: 0.9
+
+  # 3. License Plate Detection Model
+  license_plate_detector:
+    name: "YOLOv8 License Plate"
+    type: "object_detection"
+    framework: "ultralytics"
+    model_path: "models/plate_detector.pt"
+    input_size: [640, 640]
+    confidence_threshold: 0.6
+    device: "cuda"
+    fallback: true  # Disable if model not available
+
+  # 4. OCR Model
+  ocr:
+    name: "EasyOCR"
+    type: "text_recognition"
+    framework: "easyocr"
+    languages: ["ko", "en"]
+    gpu: true
+    confidence_threshold: 0.5
+    preprocessing:
+      denoise: true
+      sharpen: true
+      contrast_enhance: true
+
+  # 5. Person Detection Model (for masking)
+  person_detector:
+    name: "YOLOv8n"
+    type: "object_detection"
+    framework: "ultralytics"
+    model_path: "models/yolov8n.pt"  # Same model as vehicle detector
+    classes: [0]  # person
+    confidence_threshold: 0.3
+    device: "cuda"
+
+# ====================
+# Tracking Settings
+# ====================
+tracking:
+  algorithm: "ByteTrack"
+  params:
+    track_threshold: 0.5
+    match_threshold: 0.7  # IoU matching threshold
+    max_age: 30  # Max frames without detection (2 seconds)
+    min_hits: 1  # Min detections to start tracking
+
+  kalman_filter:
+    enabled: true
+    process_noise: 0.03
+    measurement_noise: 1.0
+
+# ====================
+# Violation Detection Settings
+# ====================
+violation_detection:
+  frame_width: 1280
+  frame_height: 720
+  fps: 15
+
+  # Lane configuration
+  lanes:
+    num_lanes: 3
+    lane_positions: ["left", "center", "right"]
+
+  # Violation thresholds
+  thresholds:
+    # Double lane change (lane 1 to lane 3 directly)
+    double_lane_change_frames: 30  # Within 2 seconds
+
+    # Simultaneous lane change
+    simultaneous_window: 5  # Within 0.33 seconds
+
+    # Lane change in congestion
+    congestion_speed_threshold: 1.0  # km/h
+
+    # Lane straddling
+    lane_straddling_ratio: 0.3
+
+    # Safe distance (speed - 15 formula)
+    safe_distance_formula: "speed - 15"  # meters
+    safe_distance_min_speed: 15  # km/h
+    meters_to_pixels: 10  # 1 meter = 10 pixels (requires camera calibration)
+
+  # Speed estimation
+  speed_estimation:
+    pixel_to_meter: 0.1  # 1 pixel = 0.1 meter
+    average_frames: 5  # Average over recent N frames
+
+# ====================
+# Video Clip Extraction
+# ====================
+clip_extraction:
+  buffer_size: 45  # Number of frames (3 seconds before/after at 15fps)
+  output_format: "mp4"
+  codec: "mp4v"
+
+  thumbnail:
+    enabled: true
+    format: "jpg"
+    quality: 90
+
+  metadata:
+    enabled: true
+    format: "json"
+    include_fields:
+      - timestamp
+      - violation_type
+      - vehicle_id
+      - speed
+      - location
+      - confidence
+
+# ====================
+# Privacy Masking Settings
+# ====================
+privacy_masking:
+  enabled: true
+  blur_kernel_size: [51, 51]
+  blur_type: "gaussian"  # gaussian, median, pixelate
+
+  targets:
+    - "passenger"  # Passengers
+    - "pedestrian"  # Pedestrians
+    - "nearby_vehicle_plate"  # Nearby vehicle license plates
+
+# ====================
+# Output Settings
+# ====================
+output:
+  base_dir: "outputs"
+
+  violations:
+    dir: "outputs/violations"
+    clip_format: "{timestamp}_{violation_code}_{vehicle_id}.mp4"
+    thumbnail_format: "{timestamp}_{violation_code}_{vehicle_id}_thumb.jpg"
+    vehicle_image_format: "{timestamp}_{violation_code}_{vehicle_id}_vehicle.jpg"
+    masked_image_format: "{timestamp}_{violation_code}_{vehicle_id}_masked.jpg"
+
+  logs:
+    dir: "outputs/logs"
+    level: "INFO"  # DEBUG, INFO, WARNING, ERROR
+    format: "%(asctime)s - %(name)s - %(levelname)s - %(message)s"
+
+# ====================
+# Performance Optimization (Jetson Nano)
+# ====================
+optimization:
+  tensorrt:
+    enabled: false  # Use TensorRT engine (additional optimization)
+    precision: "fp16"  # fp32, fp16, int8
+
+  batch_processing:
+    enabled: false  # Batch processing (disable for real-time)
+    batch_size: 1
+
+  multiprocessing:
+    enabled: false  # Jetson Nano has multiprocessing limitations
+    num_workers: 1
+
+  memory_optimization:
+    max_buffer_size: 100  # Max buffer frames
+    clear_cache_interval: 100  # Clear cache every N frames
+
+# ====================
+# Debug Settings
+# ====================
+debug:
+  enabled: false
+  show_fps: true
+  show_detections: true
+  show_lanes: true
+  show_violations: true
+  save_debug_frames: false
+  debug_output_dir: "outputs/debug"
