@@ -10,6 +10,8 @@ import os
 import math
 from dotenv import load_dotenv
 import boto3
+from botocore.exceptions import ClientError
+
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from app.utils.auth_utils import CurrentStation, get_current_station
