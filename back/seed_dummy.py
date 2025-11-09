@@ -218,15 +218,29 @@ with engine.begin() as conn:
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "VIDEO",
-            "file_path_s3": f"s3://demo-bucket/events/{tag}/video.mp4",
-            "file_size": 25_000_000,
+            "file_path_s3": f"s3://2025/11/04/violation_{tag}_video.mp4",
+            "file_size": 1_048_576,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
-            "file_type": "IMAGE",
-            "file_path_s3": f"s3://demo-bucket/events/{tag}/image.jpg",
-            "file_size": 2_000_000,
+            "file_type": "SCENE_IMG",
+            "file_path_s3": f"s3://2025/11/04/violation_{tag}_scene.jpg",
+            "file_size": 102_400,
+            "created_at": func.now(),
+        })
+        media_rows.append({
+            "violation_fk": ev_id,
+            "file_type": "PLATE_IMG",
+            "file_path_s3": f"s3://2025/11/04/violation_{tag}_plate.jpg",
+            "file_size": 51_200,
+            "created_at": func.now(),
+        })
+        media_rows.append({
+            "violation_fk": ev_id,
+            "file_type": "CAR_IMG",
+            "file_path_s3": f"s3://2025/11/04/violation_{tag}_car.jpg",
+            "file_size": 3_600,
             "created_at": func.now(),
         })
     conn.execute(insert(media_file).values(media_rows))

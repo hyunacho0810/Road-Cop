@@ -34,7 +34,7 @@ def verify_notice_qr(
     # Check if the QR token matches the notice's QR token
     video_qr = db.query(VideoQR).filter(
         VideoQR.qr_token == qrToken,
-        VideoQR.qr_token == notice.qr_fk
+        VideoQR.notice_fk == notice.id
     ).first()
 
     if not video_qr:
