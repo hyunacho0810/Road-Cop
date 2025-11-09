@@ -10,6 +10,7 @@ import cv2
 import uuid
 from pathlib import Path
 
+from emb.src.camera.base_capture import BaseCapture
 from emb.src.camera.csi_capture import CsiConfig, CsiCapture
 from emb.ai_models.vehicle_detector import VehicleDetector
 from emb.ai_models.lane_detector_laneatt import LaneATTDetector
@@ -28,7 +29,10 @@ class IntegratedPipeline:
 
     def __init__(
         self,
-        cfg: CsiConfig,
+        capture: BaseCapture,
+        frame_width: int,
+        frame_height: int,
+        fps: int = 15,
         max_queue: int = 5,
         enable_plate_detection: bool = True,
         enable_clip_saving: bool = True,
@@ -41,7 +45,10 @@ class IntegratedPipeline:
     ):
         """
         Args:
-            cfg: 카메라 설정
+            capture: 비디오 캡처 객체 (CsiCapture, HlsCapture 등)
+            frame_width: 프레임 너비
+            frame_height: 프레임 높이
+            fps: 프레임레이트
             max_queue: 프레임 큐 최대 크기
             enable_plate_detection: 번호판 인식 활성화 여부
             enable_clip_saving: 영상 클립 저장 활성화 여부
@@ -52,7 +59,10 @@ class IntegratedPipeline:
             camera_id: 카메라 ID
             enable_s3_upload: S3 업로드 활성화 여부
         """
-        self.cfg = cfg
+        self.cap = capture
+        self.frame_width = frame_width
+        self.frame_height = frame_height
+        self.fps = fps
         self.enable_plate = enable_plate_detection
         self.enable_clip = enable_clip_saving
         self.enable_display = enable_display
@@ -61,8 +71,8 @@ class IntegratedPipeline:
         self.site_id = site_id
         self.camera_id = camera_id
 
-        # 카메라 및 큐
-        self.cap = CsiCapture(cfg)
+        # 큐
+        self.cap = capture
         self.q: queue.Queue = queue.Queue(maxsize=max_queue)
         self.stop_flag = threading.Event()
 
@@ -93,9 +103,9 @@ class IntegratedPipeline:
         # 4. 위반 탐지기
         print("\n[4/6] AbnormalDetector 초기화...")
         self.abnormal_detector = ImprovedAbnormalDetector(
-            frame_width=cfg.width,
-            frame_height=cfg.height,
-            fps=cfg.fps,
+            frame_width=frame_width,
+            frame_height=frame_height,
+            fps=fps,
             mqtt_client=self.mqtt_client,
             site_id=self.site_id,
             camera_id=self.camera_id
@@ -117,7 +127,7 @@ class IntegratedPipeline:
             self.clip_extractor = VideoClipExtractor(
                 buffer_size=45,  # 3초 전후 (15fps 기준)
                 output_dir=str(self.output_dir),
-                fps=cfg.fps
+                fps=fps
             )
 
         # 7. S3 업로드 클라이언트 (옵션)
