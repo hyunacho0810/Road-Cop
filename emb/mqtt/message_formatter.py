@@ -58,16 +58,23 @@ class MessageFormatter:
     @staticmethod
     def format_violation_uploaded(metadata: Dict[str, Any]) -> str:
         """
-        violation/uploaded 메시지 포맷
+        violation/uploaded 메시지 포맷 (4개 파일 정보 포함)
         """
         message = {
             "schema_version": "v1",
             "event_id": metadata.get("event_id"),
             "timestamp": datetime.now().isoformat(),
-            "s3": {
-                "key": metadata.get("s3_key"),
-                "etag": metadata.get("etag"),
-                "size": metadata.get("size")
-            }
+            "s3_files": {}
         }
+
+        # 4개 파일 타입 처리
+        for file_type in ["video", "thumbnail", "plate", "passenger"]:
+            s3_key = metadata.get(f"{file_type}_s3_key")
+            if s3_key:  # 파일이 업로드된 경우만 포함
+                message["s3_files"][file_type] = {
+                    "key": s3_key,
+                    "etag": metadata.get(f"{file_type}_etag"),
+                    "size": metadata.get(f"{file_type}_size")
+                }
+
         return json.dumps(message, ensure_ascii=False, separators=(",", ":"))
