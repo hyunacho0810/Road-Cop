@@ -8,11 +8,35 @@ import os
 
 
 def main():
-    # DISPLAY 환경변수 제거 (헤드리스 모드)
-    # nvarguscamerasrc가 EGL 초기화를 시도하지 않도록 DISPLAY를 unset
-    if 'DISPLAY' in os.environ:
-        print(f"⚠️  DISPLAY 환경변수 감지됨 ({os.environ['DISPLAY']}) - 헤드리스 모드를 위해 제거")
-        del os.environ['DISPLAY']
+        # DISPLAY 환경변수 자동 설정 (RealVNC 대응)
+    if not os.getenv("DISPLAY"):
+        # RealVNC 디스플레이 찾기
+        import subprocess
+        try:
+            result = subprocess.run(
+                ["ps", "aux"],
+                capture_output=True,
+                text=True
+            )
+            # Xtightvnc :1 같은 패턴 찾기
+            for line in result.stdout.split('\n'):
+                if 'Xtightvnc' in line and ':1' in line:
+                    os.environ['DISPLAY'] = ':1'
+                    print("🖥️  DISPLAY 환경변수를 :1로 설정했습니다 (RealVNC)")
+                    break
+                elif 'Xorg' in line and ':0' in line:
+                    os.environ['DISPLAY'] = ':0'
+                    print("🖥️  DISPLAY 환경변수를 :0으로 설정했습니다")
+                    break
+        except Exception as e:
+            print(f"⚠️  DISPLAY 자동 설정 실패: {e}")
+            print("   필요 시 수동으로 설정하세요: export DISPLAY=:1")
+
+    # # DISPLAY 환경변수 제거 (헤드리스 모드)
+    # # nvarguscamerasrc가 EGL 초기화를 시도하지 않도록 DISPLAY를 unset
+    # if 'DISPLAY' in os.environ:
+    #     print(f"⚠️  DISPLAY 환경변수 감지됨 ({os.environ['DISPLAY']}) - 헤드리스 모드를 위해 제거")
+    #     del os.environ['DISPLAY']
 
     # 환경변수에서 설정 읽기
     site_id = os.getenv("SITE_ID", "siteA")

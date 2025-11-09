@@ -1,12 +1,13 @@
 """
 통합 위반 탐지 파이프라인
-- 차량 탐지 + 추적 + 차선 탐지 + 위반 판단 + 번호판 인식 + 영상 저장
+- 차량 탐지 + 추적 + 차선 탐지 + 위반 판단 + 번호판 인식 + 영상 저장 + S3 업로드
 """
 from __future__ import annotations
 import threading
 import queue
 import time
 import cv2
+import uuid
 from pathlib import Path
 
 from emb.src.camera.csi_capture import CsiConfig, CsiCapture
@@ -17,6 +18,8 @@ from emb.ai_models.pipeline.abnormal_driving import ImprovedAbnormalDetector
 from emb.ai_models.pipeline.ocr_processor import LicensePlateDetector
 from emb.ai_models.pipeline.video_clip_extract import VideoClipExtractor
 from emb.mqtt.mqtt_client import MQTTClient
+from emb.src.api.backend_client import BackendClient
+from emb.src.storage.s3_uploader import S3Uploader
 from typing import Optional
 
 
@@ -33,7 +36,8 @@ class IntegratedPipeline:
         output_dir: str = "emb/data/outputs/violations",
         mqtt_client: Optional[MQTTClient] = None,
         site_id: str = "siteA",
-        camera_id: str = "cam01"
+        camera_id: str = "cam01",
+        enable_s3_upload: bool = True
     ):
         """
         Args:
@@ -46,11 +50,13 @@ class IntegratedPipeline:
             mqtt_client: MQTT 클라이언트 (옵션)
             site_id: 현장 ID
             camera_id: 카메라 ID
+            enable_s3_upload: S3 업로드 활성화 여부
         """
         self.cfg = cfg
         self.enable_plate = enable_plate_detection
         self.enable_clip = enable_clip_saving
         self.enable_display = enable_display
+        self.enable_s3_upload = enable_s3_upload
         self.mqtt_client = mqtt_client
         self.site_id = site_id
         self.camera_id = camera_id
@@ -113,6 +119,18 @@ class IntegratedPipeline:
                 output_dir=str(self.output_dir),
                 fps=cfg.fps
             )
+
+        # 7. S3 업로드 클라이언트 (옵션)
+        if self.enable_s3_upload:
+            print("\n[7/7] S3 Uploader 및 Backend Client 초기화...")
+            try:
+                self.backend_client = BackendClient()
+                self.s3_uploader = S3Uploader()
+                print("   ✅ S3 업로드 준비 완료")
+            except Exception as e:
+                print(f"   ⚠️  S3 업로드 초기화 실패: {e}")
+                print("   S3 업로드 비활성화")
+                self.enable_s3_upload = False
 
         print("\n" + "=" * 60)
         print("✅ 모든 모듈 초기화 완료!")
@@ -275,7 +293,7 @@ class IntegratedPipeline:
         print("\n[Inference Thread] 종료됨")
 
     def _handle_violations(self, violations, frame, frame_count):
-        """위반 처리"""
+        """위반 처리 (로컬 저장 + S3 업로드 + MQTT 발행)"""
         for v in violations:
             self.stats['total_violations'] += 1
 
@@ -298,14 +316,26 @@ class IntegratedPipeline:
                     v['plate_info'] = plate_result
 
             # 영상 클립 저장 (옵션)
+            violation_code = None
+            clip_path = None
+            thumb_path = None
+
             if self.enable_clip:
                 try:
-                    clip_path, thumb_path, code = self.clip_extractor.extract_clip(v)
+                    clip_path, thumb_path, violation_code = self.clip_extractor.extract_clip(v)
                     print(f"   클립 저장: {clip_path}")
                     v['clip_path'] = clip_path
-                    v['violation_code'] = code
+                    v['thumbnail_path'] = thumb_path
+                    v['violation_code'] = violation_code
                 except Exception as e:
                     print(f"   ⚠️  클립 저장 실패: {e}")
+
+            # S3 업로드 및 MQTT 발행 (옵션)
+            if self.enable_s3_upload and violation_code:
+                try:
+                    self._upload_to_s3_and_publish(v, violation_code)
+                except Exception as e:
+                    print(f"   ⚠️  S3 업로드 실패: {e}")
 
     def _visualize(self, frame, tracks, lane_result, violations, frame_count, start_time):
         """화면 시각화"""
@@ -371,6 +401,126 @@ class IntegratedPipeline:
         except Exception as e:
             print(f"   ⚠️  번호판 인식 오류: {e}")
             return None
+
+    def _upload_to_s3_and_publish(self, violation_dict, violation_code):
+        """백엔드 API를 통한 위반 이벤트 생성 및 S3 업로드, MQTT 발행"""
+        try:
+            from datetime import datetime, timezone
+
+            # 1. 파일 경로 수집 (API 명세서 기준: video, sceneImage, licensePlateImage, carImage)
+            file_paths = {
+                'video': violation_dict.get('clip_path'),
+                'sceneImage': violation_dict.get('thumbnail_path'),  # 위반 장면 이미지
+                'licensePlateImage': self.output_dir / f"{violation_code}_plate.jpg" if (self.output_dir / f"{violation_code}_plate.jpg").exists() else None,
+                'carImage': self.output_dir / f"{violation_code}_passenger.jpg" if (self.output_dir / f"{violation_code}_passenger.jpg").exists() else None
+            }
+
+            # 파일 경로를 문자열로 변환
+            file_paths = {k: str(v) if v else None for k, v in file_paths.items()}
+
+            print(f"\n📤 위반 이벤트 생성 준비:")
+            for file_type, path in file_paths.items():
+                status = "✓" if path else "✗"
+                print(f"   {status} {file_type}: {path if path else '파일 없음'}")
+
+            # 2. 번호판 정보 추출
+            license_plate = None
+            plate_info = violation_dict.get('plate_info')
+            if plate_info and plate_info.get('plate_text'):
+                license_plate = plate_info['plate_text']
+                print(f"   ✓ 번호판: {license_plate}")
+
+            # 3. 위반 유형 코드 매핑 (실제 백엔드 코드에 맞춰야 함)
+            violation_type_map = {
+                'NO_TURN_SIGNAL': 'NO_TURN_SIGNAL',
+                'LANE_CHANGE_VIOLATION': 'ILLEGAL_LANE_CHANGE',
+                'SUDDEN_STOP': 'SUDDEN_STOP'
+            }
+            violation_type_code = violation_type_map.get(violation_code, violation_code)
+
+            # 4. 백엔드 API 호출: 이벤트 생성 및 Presigned URL 받기
+            print(f"\n🔗 백엔드 API 호출 중 (위반 유형: {violation_type_code})...")
+            result = self.backend_client.create_violation(
+                cctv_id=int(self.camera_id.replace('cam', '')) if self.camera_id.startswith('cam') else 1,
+                violation_type_code=violation_type_code,
+                license_plate=license_plate,
+                detected_at=datetime.now(timezone.utc).isoformat(),
+                file_paths=file_paths,
+                metadata={
+                    'site_id': self.site_id,
+                    'camera_id': self.camera_id,
+                    'track_id': violation_dict.get('track_id')
+                }
+            )
+
+            event_id = result['eventId']
+            uploads = result['uploads']
+
+            print(f"✅ 이벤트 생성 완료 (ID: {event_id})")
+            print(f"   상태: {result['status']}")
+            print(f"   위반: {result['violation']['type']} ({result['violation']['fineAmount']}원)")
+
+            # 5. S3에 파일 업로드
+            print(f"\n📤 S3 업로드 시작...")
+            upload_results = {}
+
+            for file_type, file_path in file_paths.items():
+                if not file_path or file_type not in uploads:
+                    continue
+
+                upload_info = uploads[file_type]
+                upload_url = upload_info['uploadUrl']
+                s3_key = upload_info['s3Key']
+
+                print(f"  업로드 중: {file_type}...")
+                upload_result = self.s3_uploader.upload_file(
+                    file_path=file_path,
+                    presigned_url=upload_url
+                )
+
+                if upload_result['success']:
+                    upload_results[file_type] = {
+                        'success': True,
+                        's3_key': s3_key,
+                        'file_id': upload_info['fileId'],
+                        'etag': upload_result['etag'],
+                        'size': upload_result['size']
+                    }
+                    print(f"  ✅ {file_type}: {upload_result['size']} bytes")
+                else:
+                    print(f"  ❌ {file_type}: {upload_result.get('error')}")
+
+            # 6. MQTT violation/uploaded 발행
+            successful_uploads = {k: v for k, v in upload_results.items() if v.get('success')}
+
+            if successful_uploads and self.mqtt_client and self.mqtt_client.is_connected:
+                metadata = {
+                    'event_id': event_id,
+                    'violation_type': result['violation']['type'],
+                    'fine_amount': result['violation']['fineAmount'],
+                    'status': result['status'],
+                    'created_at': result['createdAt']
+                }
+
+                # 각 파일의 정보 추가
+                for file_type, upload_info in successful_uploads.items():
+                    metadata[f'{file_type}_s3_key'] = upload_info['s3_key']
+                    metadata[f'{file_type}_file_id'] = upload_info['file_id']
+                    metadata[f'{file_type}_etag'] = upload_info['etag']
+                    metadata[f'{file_type}_size'] = upload_info['size']
+
+                self.mqtt_client.publish_uploaded(metadata)
+                print(f"\n✅ MQTT violation/uploaded 발행 완료")
+                print(f"   업로드 성공: {len(successful_uploads)}/{len(file_paths)} 파일")
+            elif not successful_uploads:
+                print("\n⚠️  업로드 성공한 파일이 없음 - MQTT 발행 생략")
+            else:
+                print("\n⚠️  MQTT 연결 안 됨 - 발행 생략")
+
+        except Exception as e:
+            print(f"\n❌ 위반 이벤트 생성/업로드 중 오류: {e}")
+            import traceback
+            traceback.print_exc()
 
     def run(self):
         """파이프라인 실행"""

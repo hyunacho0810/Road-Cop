@@ -357,13 +357,13 @@ class ImprovedAbnormalDetector:
                             'speed': speed
                         })
 
-                        # MQTT: violation/detected 발행
-                        if self.mqtt and self.mqtt.is_connected:
-                            meta = self._build_event_meta(
-                                track_id, ViolationType.SOLID_LINE_CHANGE, speed,
-                                confidence = history['speed_history'][-1] if history['speed_history'] else 0.9
-                            )
-                            self.mqtt.publish_detected(meta)
+                        # MQTT: violation/detected 발행 제거 (S3 업로드 후 violation/uploaded만 발행)
+                        # if self.mqtt and self.mqtt.is_connected:
+                        #     meta = self._build_event_meta(
+                        #         track_id, ViolationType.SOLID_LINE_CHANGE, speed,
+                        #         confidence = history['speed_history'][-1] if history['speed_history'] else 0.9
+                        #     )
+                        #     self.mqtt.publish_detected(meta)
                     
                     # === 위반 2: 2개 차로 연속 변경 (1→3차선) ===
                     is_double, from_lane, to_lane = self.detect_double_lane_change(
@@ -379,10 +379,10 @@ class ImprovedAbnormalDetector:
                             'description': f'2개 차로 연속 변경 ({from_lane}→{to_lane}차선)',
                             'speed': speed
                         })
-                        # MQTT: violation/detected 발행
-                        if self.mqtt and self.mqtt.is_connected:
-                            meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
-                            self.mqtt.publish_detected(meta)
+                        # MQTT: violation/detected 발행 제거 (S3 업로드 후 violation/uploaded만 발행)
+                        # if self.mqtt and self.mqtt.is_connected:
+                        #     meta = self._build_event_meta(track_id, ViolationType.DOUBLE_LANE_CHANGE, speed)
+                        #     self.mqtt.publish_detected(meta)
                     
                     # === 위반 4: 정체구간 차선변경 ===
                     if is_congested:
@@ -394,10 +394,10 @@ class ImprovedAbnormalDetector:
                             'description': f'정체 구간 차선 변경 (평균 속도: {speed:.1f}km/h)',
                             'speed': speed
                         })
-                        # MQTT: violation/detected 발행
-                        if self.mqtt and self.mqtt.is_connected:
-                            meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
-                            self.mqtt.publish_detected(meta)
+                        # MQTT: violation/detected 발행 제거 (S3 업로드 후 violation/uploaded만 발행)
+                        # if self.mqtt and self.mqtt.is_connected:
+                        #     meta = self._build_event_meta(track_id, ViolationType.CONGESTION_LANE_CHANGE, speed)
+                        #     self.mqtt.publish_detected(meta)
             
             # === 위반 5: 안전거리 미확보 (속도-15) ===
             is_unsafe, other_id, distance, required = self.check_unsafe_distance(track, tracks)
@@ -411,11 +411,11 @@ class ImprovedAbnormalDetector:
                     'speed': speed,
                     'other_vehicle_id': other_id
                 })
-                
-                # MQTT: violation/detected 발행
-                if self.mqtt and self.mqtt.is_connected:
-                    meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
-                    self.mqtt.publish_detected(meta)
+
+                # MQTT: violation/detected 발행 제거 (S3 업로드 후 violation/uploaded만 발행)
+                # if self.mqtt and self.mqtt.is_connected:
+                #     meta = self._build_event_meta(track_id, ViolationType.UNSAFE_DISTANCE, speed)
+                #     self.mqtt.publish_detected(meta)
             
             # === 위반 6: 차선 물기 ===
             if self.is_straddling_lane(track.bbox, lane_info):

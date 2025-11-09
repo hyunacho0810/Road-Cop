@@ -25,6 +25,10 @@ scipy>=1.10.0
 # 데이터 처리
 pandas>=2.0.0
 
+# HTTP 통신 및 AWS S3 (업로드용)
+requests>=2.31.0
+boto3>=1.28.0  # AWS SDK for Python
+
 # 시각화 (선택)
 matplotlib>=3.7.0
 seaborn>=0.12.0
