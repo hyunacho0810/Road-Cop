@@ -195,7 +195,7 @@ class SearchViolationResponse(BaseSchema):
 
 # ==================== Violation list ====================
 
-class CCTVViolationItem(BaseSchema):
+class CctvViolationItem(BaseSchema):
     violation_id: int = Field(..., description="비정상주행 이벤트 ID")
     notice_number: str = Field(..., description="고지서 번호")
     violation_code: str = Field(..., description="비정상주행 이벤트 타입 코드")
@@ -203,17 +203,17 @@ class CCTVViolationItem(BaseSchema):
     violation_name: str = Field(..., description="비정상주행 이벤트 타입명")
     detected_at: datetime = Field(..., description="비정상주행 이벤트 감지 시각")
 
-class CCTVViolationData(BaseSchema):
-    items: List[CCTVViolationItem] = Field(..., description="비정상주행 이벤트 정보")
+class CctvViolationData(BaseSchema):
+    items: List[CctvViolationItem] = Field(..., description="비정상주행 이벤트 정보")
     cctv_name: str = Field(..., description="CCTV 이름")
     total: int = Field(..., description="전체 이벤트 수")
     page: int = Field(..., description="현재 페이지 수")
     size: int = Field(..., description="현재 페이지에 나타나는 이벤트 수")
     total_pages: int = Field(..., description="전체 페이지 수")
 
-class CCTVViolationResponse(BaseSchema):
+class CctvViolationResponse(BaseSchema):
     success: bool = True
-    data: CCTVViolationData
+    data: CctvViolationData
 
     model_config = ConfigDict(
         json_schema_extra = {

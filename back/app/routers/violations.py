@@ -33,31 +33,18 @@ from app.schemas.violation import (
     CompleteUploadData,
     SearchViolationResponse,
     SearchViolationData,
-    CCTVViolationData,
-    CCTVViolationResponse,
-    CCTVViolationItem,
+    CctvViolationData,
+    CctvViolationResponse,
+    CctvViolationItem,
     ViolationDetailData,
     ViolationDetailResponse,
 )
 from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
+from app.services.s3_service import S3Service
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
-region = os.getenv("AWS_REGION")
-aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
-aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-bucket_name = os.getenv("S3_BUCKET_NAME")
 
-def create_presigned_url(key: str, content_type: str = 'image/jpeg', expires: int = 600) -> str:
-    """S3 Pre-signed URL 생성"""
-    return s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': key,
-            'ContentType': content_type
-        },
-        ExpiresIn=expires
-    )
+s3_service = S3Service()
 
 device_token_header = APIKeyHeader(name="X-Device-Token", auto_error=False)
 
@@ -155,11 +142,6 @@ async def create_violation_event(
     violation_id = violation_event.id
 
     # 9. S3 경로 생성
-    s3_client = boto3.client('s3',
-                             aws_access_key_id=aws_access_key,
-                             aws_secret_access_key=aws_secret_key,
-                             region_name=region
-                             )
     date_path = detected_time.strftime('%Y/%m/%d')
     file_path_head = f"{date_path}/violation_{violation_id}"
 
@@ -169,10 +151,27 @@ async def create_violation_event(
     car_key = f"{file_path_head}_car.jpg"
 
     # 10. Pre-signed URL 생성 (기본 10분 유효)
-    video_upload_url = create_presigned_url(video_key, 'video/mp4')
-    scene_upload_url = create_presigned_url(scene_key, 'image/jpeg')
-    plate_upload_url = create_presigned_url(plate_key, 'image/jpeg')
-    car_upload_url = create_presigned_url(car_key, 'image/jpeg')
+    video_upload_url = s3_service.generate_upload_url(
+        object_key=video_key,
+        expiration=600,
+        content_type="video/mp4",
+    )
+    scene_upload_url = s3_service.generate_upload_url(
+        object_key=scene_key,
+        expiration=600,
+        content_type="image/jpeg",
+    )
+    plate_upload_url = s3_service.generate_upload_url(
+        object_key=plate_key,
+        expiration=600,
+        content_type="image/jpeg",
+    )
+    car_upload_url = s3_service.generate_upload_url(
+        object_key=car_key,
+        expiration=600,
+        content_type="image/jpeg",
+    )
+    now_utc = datetime.now(timezone.utc)
 
     # 11 . 미디어 파일 메타데이터 생성
     media_files = [
@@ -181,35 +180,50 @@ async def create_violation_event(
             file_type='VIDEO',
             file_path_s3=video_key,
             file_size=request.video_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='SCENE_IMG',
             file_path_s3=scene_key,
             file_size=request.scene_image_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='PLATE_IMG',
             file_path_s3=plate_key,
             file_size=request.plate_image_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='CAR_IMG',
             file_path_s3=car_key,
             file_size=request.car_image_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         )
     ]
 
     db.add_all(media_files)
     db.commit()
 
-    # ==================== WebSocket 실시간 알림 ====================
+    # 12. 통고서(Notice) 생성
+    now_utc = datetime.now(timezone.utc)
+
+    notice = Notice(
+        violation_fk=violation_id,
+        station_fk=cctv.station_fk,
+        car_fk=violation_event.license_plate,
+        notice_number=None,
+        due_date=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
+        created_at=now_utc,
+        updated_at=now_utc,
+    )
+    db.add(notice)
+    db.flush()  # 여기서 notice.id가 채워짐
+
+    # 13. WebSocket 실시간 알림 ====================
     await ws_manager.broadcast_event(
         station_id=cctv.station_fk,
         payload={
@@ -219,13 +233,13 @@ async def create_violation_event(
         }
     )
 
-    # 12. 응답 (스키마 사용)
+    # 14. 응답 (스키마 사용)
     return CreateViolationResponse(
         success=True,
         data=CreateViolationData(
             violation_id=violation_id,
             status="uploading",
-            expires_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat() + "Z",
+            expires_at=(now_utc + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
             uploads=UploadUrls(
                 video=UploadUrlInfo(
                     upload_url=video_upload_url,
@@ -288,7 +302,7 @@ async def complete_upload(
         bucket = media.file_path_s3.split('/')[2]
         key = '/'.join(media.file_path_s3.split('/')[3:])
         try:
-            s3_client.head_object(Bucket=bucket, Key=key)
+            s3_service.head_object(Bucket=bucket, Key=key)
         except ClientError:
             # 굳이 실패로 돌리지 말고 힌트만 기록하고 200으로 응답해도 됨
             pass
@@ -310,7 +324,7 @@ async def complete_upload(
 @router.get(
     "/",
     status_code=200,
-    response_model=CCTVViolationResponse,
+    response_model=CctvViolationResponse,
     responses={
         **COMMON_RESPONSES,
         400: {"model": ErrorResponse, "description": "최대 페이지 수 초과"},
@@ -379,7 +393,7 @@ def get_cctv_violations(
 
     # 결과 변환
     items = [
-        CCTVViolationItem(
+        CctvViolationItem(
             violation_id=result.id,
             notice_number=result.notice_number,
             violation_code=result.code,
@@ -389,8 +403,8 @@ def get_cctv_violations(
         ) for result in results
     ]
 
-    return CCTVViolationResponse(
-        data=CCTVViolationData(
+    return CctvViolationResponse(
+        data=CctvViolationData(
             items=items,
             cctv_name=cctv.cctv_name,
             total=total_count,
@@ -512,20 +526,3 @@ async def search_violations(
             media_files=media
         )
     )
-
-"""
-def generate_notice_number(db: Session, year: int) -> str:
-    # 해당 연도 마지막 번호 조회
-    last_notice = db.query(Notice)\
-        .filter(Notice.notice_number.like(f"RN-{year}-%"))\
-        .order_by(Notice.id.desc())\
-        .first()
-    
-    if last_notice:
-        last_num = int(last_notice.notice_number.split('-')[-1])
-        new_num = last_num + 1
-    else:
-        new_num = 1
-    
-    return f"RN-{year}-{new_num:06d}"
-"""
