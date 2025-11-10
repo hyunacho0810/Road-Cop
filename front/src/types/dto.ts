@@ -14,7 +14,21 @@ export const LoginRequestDTO = z.object({
   password: z.string(),
 })
 
+
+const StationInfoDTO = z.object({
+  stationName: z.string(),
+  address: z.string().nullable().optional(),
+})
+
+export const LoginResponseDTO = z.object({
+  accessToken: z.string(),
+  refreshToken: z.string(),
+  station: StationInfoDTO,
+})
+
+
 export type LoginRequestDTO = z.infer<typeof LoginRequestDTO>
+export type LoginResponseDTO = z.infer<typeof LoginResponseDTO>
 
 
 /**

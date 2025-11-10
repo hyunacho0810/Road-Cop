@@ -14,6 +14,7 @@ import CommonPage from "@/pages/CommonPage"
 import LayoutCenter from "@/components/layouts/LayoutCenter"
 import VideoQRLayout from "@/components/features/video-qr/VideoQRLayout"
 import OnboardingPage from "@/pages/onboarding/OnboardingPage"
+import ProtectedRoute from "./ProtectedRoute"
 
 const ErrorPage = withSuspense(lazy(() => import("@/pages/Error")))
 const NotFoundPage = withSuspense(lazy(() => import("@/pages/NotFound")))
@@ -21,7 +22,11 @@ const NotFoundPage = withSuspense(lazy(() => import("@/pages/NotFound")))
 export const router = createBrowserRouter([
   {
     path: "/",
-    element: <Layout />,
+    element: (
+      <ProtectedRoute>
+        <Layout />
+      </ProtectedRoute>
+    ),
     children: [{ index: true, element: <Navigate to="/dashboard" replace /> }, ...dashboardRoutes, ...searchRoutes]
   },
   {
@@ -29,11 +34,19 @@ export const router = createBrowserRouter([
     children: [...authRoutes]
   },
   {
-    element: <VideoQRLayout />,
+    element: (
+      <ProtectedRoute>
+        <VideoQRLayout />
+      </ProtectedRoute>
+    ),
     children: [...videoQRRoutes]
   },
   {
-    element: <LayoutCenter />,
+    element: (
+      <ProtectedRoute>
+        <LayoutCenter />
+      </ProtectedRoute>
+    ),
     children: [
       { path: "error", element: <ErrorPage /> },
       { path: "*", element: <NotFoundPage /> }
@@ -42,7 +55,11 @@ export const router = createBrowserRouter([
   // 개발용 임시 라우트
   {
     path: "/dev",
-    element: <LayoutCenter />,
+    element: (
+      <ProtectedRoute>
+        <LayoutCenter />
+      </ProtectedRoute>
+    ),
     children: [
       { index: true, element: <OnboardingPage /> },
       { path: "loading", element: <Loading /> },

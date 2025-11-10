@@ -15,7 +15,6 @@ export const ApiResponseSchema = <T extends z.ZodTypeAny>(resultSchema: T) =>
  */
 export const ApiErrorResponseSchema = z.object({
   success: z.literal(false),
-  message: z.string(),
   error: z.object({
     code: z.string(),
     details: z.any().optional()
