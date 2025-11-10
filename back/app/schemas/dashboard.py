@@ -1,5 +1,6 @@
 from __future__ import annotations
 from typing import List, Optional
+
 from app.schemas.base_schema import BaseSchema
 from pydantic import ConfigDict
 
@@ -9,9 +10,30 @@ class CctvItem(BaseSchema):
     x_coord: float
     y_coord: float
     external_url: str
+    total: int
+    by_type: List[ViolationSummary] = []
+
+class TypeItem(BaseSchema):
+    id: int
+    code: str
+    name: str
+    description: str
+    law: Optional[str] = None
+    fine_amount: int
+
+class ViolationSummary(BaseSchema):
+    type_code: str
+    type_name: str
+    count: int
+
+class ViolationStatus(BaseSchema):
+    today_total: int
+    today_by_type: List[ViolationSummary]
 
 class DashboardData(BaseSchema):
-    items: List[CctvItem]
+    cctv_list: List[CctvItem]
+    type_list: List[TypeItem]
+    status: ViolationStatus
 
 class DashboardResponse(BaseSchema):
     success: bool = True
@@ -22,7 +44,7 @@ class DashboardResponse(BaseSchema):
             "example": {
                 "success": True,
                 "data": {
-                    "items": [
+                    "cctv": [
                         {
                             "id": 2,
                             "name": "역삼역",

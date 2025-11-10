@@ -1,54 +1,224 @@
+# app/routers/dashboards.py
+
 from __future__ import annotations
-from fastapi import APIRouter, Depends, HTTPException, Path, Query
+
+from typing import List, Dict, Any
+from decimal import Decimal
+
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from sqlalchemy import select, func
 
 from app.database import get_db
 from app.utils.auth_utils import get_current_station, CurrentStation
-from app.schemas.dashboard import DashboardResponse, DashboardData, CctvItem
+from app.utils.timebox import today_range
 from app.schemas.base_schema import ErrorResponse
-
-from app.models import CCTV, PoliceStation
-from decimal import Decimal
-
-def _decimal_to_float(v):
-    return float(v) if isinstance(v, Decimal) else v
+from app.schemas.dashboard import (
+    DashboardResponse,
+    DashboardData,
+    CctvItem,
+    TypeItem,
+    ViolationStatus,
+    ViolationSummary,
+)
+from app.models import CCTV, PoliceStation, ViolationEvent, ViolationType
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
-@router.get("/",
-            status_code=200,
-            response_model=DashboardResponse,
-            responses={
-                404: {"model": ErrorResponse, "description": "경찰서 없음"},
-            })
+
+def _decimal_to_float(v):
+    if isinstance(v, Decimal):
+        return float(v)
+    return v
+
+
+def station_snapshot(
+    db: Session,
+    cctv_ids: List[int],
+) -> Dict[str, Any]:
+    """
+    - DB 쿼리는 최소화
+    - 반환:
+      {
+        "status": {
+          "today_total": int,
+          "today_by_type": [ {type_code, type_name, count}, ... ]
+        },
+        "per_cctv_map": {
+          <cctv_id>: { "total": int, "by_type": [ {type_code, type_name, count}, ... ] },
+          ...
+        }
+      }
+    """
+    if not cctv_ids:
+        return {
+            "status": {
+                "today_total": 0,
+                "today_by_type": [],
+            },
+            "per_cctv_map": {},
+        }
+
+    start_utc, end_utc = today_range()
+
+    # ---------- (1) 전체(경찰서) 기준 violation type별 카운트 ----------
+    station_by_type_stmt = (
+        select(
+            ViolationType.code,
+            ViolationType.violation_name,
+            func.count(ViolationEvent.id),
+        )
+        .select_from(ViolationEvent)
+        .join(ViolationType, ViolationType.id == ViolationEvent.type_fk)
+        .where(
+            ViolationEvent.cctv_fk.in_(cctv_ids),
+            ViolationEvent.detected_at >= start_utc,
+            ViolationEvent.detected_at < end_utc,
+        )
+        .group_by(ViolationType.code, ViolationType.violation_name)
+    )
+
+    station_by_type_rows = db.execute(station_by_type_stmt).all()
+    today_by_type = [
+        {"type_code": code, "type_name": name, "count": cnt}
+        for code, name, cnt in station_by_type_rows
+    ]
+    today_total = sum(item["count"] for item in today_by_type)
+
+    # ---------- (2) 각 CCTV별 violation type별 카운트 ----------
+    cctv_by_type_stmt = (
+        select(
+            ViolationEvent.cctv_fk.label("cctv_id"),
+            ViolationType.code,
+            ViolationType.violation_name,
+            func.count(ViolationEvent.id).label("count"),
+        )
+        .select_from(ViolationEvent)
+        .join(ViolationType, ViolationType.id == ViolationEvent.type_fk)
+        .where(
+            ViolationEvent.cctv_fk.in_(cctv_ids),
+            ViolationEvent.detected_at >= start_utc,
+            ViolationEvent.detected_at < end_utc,
+        )
+        .group_by(
+            ViolationEvent.cctv_fk,
+            ViolationType.code,
+            ViolationType.violation_name,
+        )
+    )
+
+    rows = db.execute(cctv_by_type_stmt).all()
+
+    # CCTV별로 미리 0으로 초기화
+    per_cctv_map: Dict[int, Dict[str, Any]] = {
+        cctv_id: {"total": 0, "by_type": []} for cctv_id in cctv_ids
+    }
+
+    for cctv_id, code, name, cnt in rows:
+        item = per_cctv_map.get(cctv_id)
+        if item is None:
+            continue
+        item["total"] += cnt
+        item["by_type"].append(
+            {"type_code": code, "type_name": name, "count": cnt}
+        )
+
+    return {
+        "status": {
+            "today_total": today_total,
+            "today_by_type": today_by_type,
+        },
+        "per_cctv_map": per_cctv_map,
+    }
+
+
+@router.get(
+    "/",
+    status_code=200,
+    response_model=DashboardResponse,
+    responses={
+        404: {"model": ErrorResponse, "description": "경찰서 없음"},
+    },
+)
 def get_dashboard(
     me: CurrentStation = Depends(get_current_station),
     db: Session = Depends(get_db),
 ):
     """
-    대시보드 지도에 나타낼 CCTV 목록
+    대시보드용 데이터
+    - cctv_list: CCTV 기본 정보 + 오늘 기준 위반 통계(total, by_type)
+    - type_list: 전체 위반 타입 목록
+    - status: 경찰서 전체 기준 오늘 통계 (total, by_type)
     """
-    st = db.get(PoliceStation, me.id)
-    if not st:
-        raise HTTPException(status_code=404, detail="요청한 경찰서 코드 데이터를 찾을 수 없습니다.")
-    rows = (
-        db.query(CCTV.id, CCTV.cctv_name, CCTV.x_coord, CCTV.y_coord, CCTV.external_url)
+
+    # 1. 경찰서 존재 여부 확인
+    station = db.get(PoliceStation, me.id)
+    if not station:
+        raise HTTPException(
+            status_code=404,
+            detail="요청한 경찰서 코드 데이터를 찾을 수 없습니다.",
+        )
+
+    # 2. CCTV 목록 조회
+    cctv_rows = (
+        db.query(
+            CCTV.id,
+            CCTV.cctv_name,
+            CCTV.x_coord,
+            CCTV.y_coord,
+            CCTV.external_url,
+        )
         .filter(CCTV.station_fk == me.id)
         .all()
+    )
+    cctv_ids: List[int] = [r[0] for r in cctv_rows]
+
+    # 3. 오늘 기준 집계 스냅샷 (station 전체 + per cctv)
+    snapshot = station_snapshot(db=db, cctv_ids=cctv_ids)
+    per_cctv_map: Dict[int, Dict[str, Any]] = snapshot["per_cctv_map"]
+
+    # 4. CCTV 목록 + per_cctv 정보 합치기
+    cctv_items_data = []
+    for (cid, name, x, y, url) in cctv_rows:
+        stats = per_cctv_map.get(cid, {"total": 0, "by_type": []})
+        cctv_items_data.append(
+            {
+                "id": cid,
+                "name": name,
+                "x_coord": _decimal_to_float(x),
+                "y_coord": _decimal_to_float(y),
+                "external_url": url or "",
+                "total": stats["total"],
+                "by_type": stats["by_type"],
+            }
         )
-    cctvs_rows = [
+
+    cctv_list = [CctvItem(**row) for row in cctv_items_data]
+
+    # 5. 위반 타입 목록 조회
+    violation_types = db.query(ViolationType).all()
+    type_items_data = [
         {
-            "id": r[0],
-            "name": r[1],
-            "x_coord": _decimal_to_float(r[2]),
-            "y_coord": _decimal_to_float(r[3]),
-            "external_url": r[4],
-        } for r in rows
+            "id": vt.id,
+            "code": vt.code,
+            "name": vt.violation_name,
+            "description": vt.description,
+            "law": vt.law,
+            "fine_amount": vt.fine_amount,
+        }
+        for vt in violation_types
     ]
-    cctvs = [CctvItem(**row) for row in cctvs_rows]
+    type_list = [TypeItem(**row) for row in type_items_data]
+
+    # 6. 전체 상태(status) 구성 (per_cctv는 포함하지 않고 요약만)
+    status = ViolationStatus(**snapshot["status"])
+
+    # 7. 최종 응답
     return DashboardResponse(
+        success=True,
         data=DashboardData(
-            items=cctvs,
-        )
+            cctv_list=cctv_list,
+            type_list=type_list,
+            status=status,
+        ),
     )
