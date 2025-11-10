@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import PoliceStation
-from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse
+from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse, RefreshTokenResponse
 from app.schemas.base_schema import ErrorResponse
 from app.utils.ip_utils import get_client_ip, is_ip_in_range
 from app.utils.auth_utils import (

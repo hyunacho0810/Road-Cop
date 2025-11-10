@@ -6,6 +6,7 @@ from app.database import get_db
 from app.models import Notice, VideoQR, MediaFile, ViolationEvent
 from app.schemas.notice import QRVerificationResponse
 from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
+from app.services.s3_service import S3Service
 
 router = APIRouter(prefix="/api/v1/notices", tags=["notices"])
 
@@ -56,17 +57,21 @@ def verify_notice_qr(
         MediaFile.file_type == "VIDEO"
     ).first()
 
+    # Generate presigned URLs for media files
+    s3_service = S3Service()
+
     if not media_file:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="고지서에 해당하는 영상이 없습니다."
         )
 
+    media_path = s3_service.generate_download_url(media_file.file_path_s3)
     return {
         "success": True,
         "data": {
             "notice_number": notice.notice_number,
-            "video_url": media_file.file_path_s3,
+            "video_url": media_path,
             "due_date": notice.due_date
         }
     }

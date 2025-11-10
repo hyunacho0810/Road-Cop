@@ -94,3 +94,26 @@ class LogoutResponse(BaseSchema):
             }
         }
     )
+
+class RefreshTokenData(BaseSchema):
+    access_token: str
+    token_type: str
+    expires_at: str = Field(..., description="업로드 만료 시각 (ISO 8601)")
+
+class RefreshTokenResponse(BaseSchema):
+    success: bool = True
+    data:RefreshTokenData
+
+    model_config = ConfigDict(
+        json_schema_extra = {
+            "example": {
+                "success": True,
+                "data": {
+                    "accessToken": "eyJhbGciOiJIU...",
+                    "tokenType": "Bearer",
+                    "expiresAt": "2025-10-31T11:30:00Z",
+                }
+            }
+        }
+    )
+

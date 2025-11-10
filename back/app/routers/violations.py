@@ -416,7 +416,60 @@ def get_cctv_violations(
         )
     )
 
-@router.get("/{violationId}",
+@router.get(
+    "/search",
+    response_model=SearchViolationResponse,
+    responses={
+        **COMMON_RESPONSES,
+        404: {"model": ErrorResponse, "description": "고지서 없음"}
+    }
+)
+async def search_violations(
+        noticeNumber: str,  # camelCase
+        me: CurrentStation = Depends(get_current_station),
+        db: Session = Depends(get_db)
+):
+    """
+    고지서 번호로 위반 이벤트 검색
+
+    Query Parameters:
+    - noticeNumber: 고지서 번호 (예: NT-2025-000001)
+    """
+    # Notice 조회 (violation_event, media_file, video_qr 조인)
+    notice = db.query(Notice).options(
+        joinedload(Notice.violation_event).joinedload(ViolationEvent.violation_type),
+        joinedload(Notice.violation_event).joinedload(ViolationEvent.media_file),
+        joinedload(Notice.video_qr)
+    ).filter(Notice.notice_number == noticeNumber).first()
+
+    if not notice:
+        raise HTTPException(404, "해당 고지서를 찾을 수 없습니다.")
+
+    violation = notice.violation_event
+
+    # 미디어 파일 URL 구성
+    media_files = {}
+    for mf in violation.media_file:  # mf: MediaFile ORM 객체
+        media_files[mf.file_type] = mf.file_path_s3
+
+    return SearchViolationResponse(
+        success=True,
+        data=SearchViolationData(
+            violation_id=violation.id,
+            notice_id=notice.id,
+            notice_number=notice.notice_number,
+            license_plate=violation.license_plate,
+            violation_type=violation.violation_type.violation_name,
+            fine_amount=violation.violation_type.fine_amount,
+            detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
+            due_date=notice.due_date.isoformat() if notice.due_date else None,
+            status=violation.status,
+            media_files=media_files
+        )
+    )
+
+
+@router.get("/{violationId:int}",
             status_code=200,
             response_model=ViolationDetailResponse,
             responses={
@@ -454,7 +507,7 @@ def get_violation_details(
         raise HTTPException(status_code=404, detail="요청한 비정상주행 이벤트를 찾을 수 없습니다.")
 
     # 미디어 파일 정리
-    media = {}
+    media_paths = {}
     first_result = results[0]
     violation_event = first_result[0]
     violation_type = first_result[1]
@@ -462,7 +515,11 @@ def get_violation_details(
     for result in results:
         media_file = result[2]
         if media_file and media_file.file_type and media_file.file_path_s3:
-            media[media_file.file_type] = media_file.file_path_s3
+            media_paths[media_file.file_type] = media_file.file_path_s3
+
+    # Generate presigned URLs for media files
+    s3_service = S3Service()
+    media = s3_service.get_presigned_urls_for_violation(media_paths)
 
     # 결과 변환
     return ViolationDetailResponse(
@@ -476,55 +533,3 @@ def get_violation_details(
         )
     )
 
-@router.get(
-    "/search",
-    response_model=SearchViolationResponse,
-    responses={
-        **COMMON_RESPONSES,
-        404: {"model": ErrorResponse, "description": "고지서 없음"}
-    }
-)
-async def search_violations(
-        noticeNumber: str,  # camelCase
-        me: CurrentStation = Depends(get_current_station),
-        db: Session = Depends(get_db)
-):
-    """
-    고지서 번호로 위반 이벤트 검색
-
-    Query Parameters:
-    - noticeNumber: 고지서 번호 (예: NT-2025-000001)
-    """
-    # Notice 조회 (violation_event, media_file, video_qr 조인)
-    notice = db.query(Notice).options(
-        joinedload(Notice.violation_event).joinedload(ViolationEvent.violation_type),
-        joinedload(Notice.violation_event).joinedload(ViolationEvent.media_file),
-        joinedload(Notice.video_qr)
-    ).filter(Notice.notice_number == noticeNumber).first()
-
-    if not notice:
-        raise HTTPException(404, "해당 고지서를 찾을 수 없습니다.")
-
-    violation = notice.violation_event
-
-    # 미디어 파일 URL 구성
-    media = {}
-    for media in violation.media_file:
-        file_type, file_path_s3 = media
-        media[file_type] = file_path_s3
-
-    return SearchViolationResponse(
-        success=True,
-        data=SearchViolationData(
-            violation_id=violation.id,
-            notice_id=notice.id,
-            notice_number=notice.notice_number,
-            license_plate=violation.license_plate,
-            violation_type=violation.violation_type.violation_name,
-            fine_amount=violation.violation_type.fine_amount,
-            detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
-            due_date=notice.due_date.isoformat() if notice.due_date else None,
-            status=violation.status,
-            media_files=media
-        )
-    )
