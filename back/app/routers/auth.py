@@ -99,7 +99,6 @@ async def login(
                 "station_code": police_station.station_code,
                 "station_name": police_station.station_name,
                 "address": police_station.address,
-                "boundary": police_station.boundary_polygon
             }
         }
     }
