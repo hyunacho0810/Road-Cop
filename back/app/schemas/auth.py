@@ -2,7 +2,7 @@
 인증 API 스키마 (Pydantic models)
 """
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import Field, ConfigDict
 from app.schemas.base_schema import BaseSchema, ErrorDetail, ErrorResponse
 
 class LoginRequest(BaseSchema):
@@ -101,6 +101,7 @@ class RefreshTokenData(BaseSchema):
     expires_at: str = Field(..., description="업로드 만료 시각 (ISO 8601)")
 
 class RefreshTokenResponse(BaseSchema):
+    """리프레시 토큰 응답"""
     success: bool = True
     data:RefreshTokenData
 

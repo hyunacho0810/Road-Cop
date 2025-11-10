@@ -390,7 +390,7 @@ def get_cctv_violations(
 
     # 5. 데이터 조회
     results = query.order_by(
-        ViolationEvent.detected_at.desc()
+        ViolationEvent.detected_at.desc()  # 최근 감지된 순으로 정렬
     ).offset(offset).limit(size).all()
 
     # 결과 변환
