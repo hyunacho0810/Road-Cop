@@ -30,7 +30,7 @@ class RoadCopPipeline:
     Road-Cop 메인 파이프라인
     """
     
-    def __init__(self, config_path: str = "configs/model_config.yaml"):
+    def __init__(self, config_path: str = "config/model_config.yaml"):
         """
         Args:
             config_path: 설정 파일 경로

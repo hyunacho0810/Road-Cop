@@ -15,7 +15,7 @@ from pipeline.main_pipeline import RoadCopPipeline
 def test_pipeline_with_images(
     image_dir: str,
     output_dir: str,
-    config_path: str = "configs/model_config.yaml",
+    config_path: str = "config/model_config.yaml",
     save_visualization: bool = True
 ):
     """
@@ -89,7 +89,7 @@ def main():
     parser.add_argument(
         "--config",
         type=str,
-        default="configs/model_config.yaml",
+        default="config/model_config.yaml",
         help="Config file path"
     )
 

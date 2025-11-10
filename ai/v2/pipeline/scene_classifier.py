@@ -66,19 +66,25 @@ class SceneClassifier:
     def _detect_intersection(self, crosswalks: List[Dict]) -> bool:
         """
         교차로 검출: 횡단보도 방향 클러스터링
-        
+
         조건:
-        1. 횡단보도 4개 이상
-        2. 2개 그룹으로 클러스터링
-        3. 같은 그룹 내부는 평행 (±15°)
-        4. 두 그룹 사이는 직교 (80-100°)
-        
+        1. 횡단보도 2개: 서로 직교하면 교차로 (사거리)
+        2. 횡단보도 3개 이상: 기존 로직 (클러스터링 + 평행/직교 검증)
+
         Args:
             crosswalks: 횡단보도 리스트
-        
+
         Returns:
             is_intersection: 교차로 여부
         """
+        if len(crosswalks) < 2:
+            return False
+
+        # 횡단보도 2개인 경우: 직교 여부만 확인
+        if len(crosswalks) == 2:
+            return self._check_two_crosswalks_intersection(crosswalks)
+
+        # 횡단보도 3개 이상인 경우: 기존 클러스터링 로직
         if len(crosswalks) < 4:
             return False
         
@@ -138,7 +144,48 @@ class SceneClassifier:
         # 교차로로 판단
         self.crosswalk_groups = [group0, group1]
         return True
-    
+
+    def _check_two_crosswalks_intersection(self, crosswalks: List[Dict]) -> bool:
+        """
+        횡단보도 2개인 경우 교차로 판단: 직교 여부만 확인
+
+        Args:
+            crosswalks: 횡단보도 리스트 (길이 2)
+
+        Returns:
+            is_intersection: 교차로 여부 (직교 시 True)
+        """
+        if len(crosswalks) != 2:
+            return False
+
+        # 각 횡단보도의 방향 계산
+        angles = []
+        for cw in crosswalks:
+            bbox = cw['bbox']
+            x1, y1, x2, y2 = bbox
+
+            # bbox의 긴 쪽으로 방향 추정
+            w = x2 - x1
+            h = y2 - y1
+
+            if w > h:
+                # 수평 방향
+                angle = 0.0
+            else:
+                # 수직 방향
+                angle = 90.0
+
+            angles.append(angle)
+
+        # 두 횡단보도가 직교하는지 확인
+        angle1, angle2 = angles
+        if is_perpendicular(angle1, angle2, self.perpendicular_threshold):
+            # 교차로로 판단 (각각을 별도 그룹으로)
+            self.crosswalk_groups = [[angle1], [angle2]]
+            return True
+
+        return False
+
     def _compute_intersection_zone(self, crosswalks: List[Dict]) -> List[float]:
         """
         모든 횡단보도를 포함하는 영역 계산
