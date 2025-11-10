@@ -30,7 +30,7 @@ class ErrorResponse(BaseSchema):
             "example": {
                 "success": False,
                 "error": {
-                    "message": "요청한 리소스를 찾을 수 없습니다.",
+                    "message": error.description,
                     "details": None
                 }
             }

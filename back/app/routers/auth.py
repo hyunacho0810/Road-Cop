@@ -15,6 +15,7 @@ from app.utils.auth_utils import (
     create_refresh_token,
     ACCESS_TOKEN_EXPIRE_MINUTES
 )
+from app.utils.redis_utils import blacklist_token
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 security = HTTPBearer()
@@ -26,7 +27,8 @@ security = HTTPBearer()
     responses={
         401: {"model": ErrorResponse, "description": "인증 실패"},
         403: {"model": ErrorResponse, "description": "IP 차단"}
-    }
+    },
+    # TODO response.set_cookie
 )
 async def login(
         request: Request,
@@ -106,7 +108,9 @@ async def logout(
         credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     """로그아웃"""
-    # TODO: Redis 블랙리스트 구현
+    # Blacklist the current access token
+    blacklist_token(credentials.credentials, expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+
     return {
         "success": True,
         "data": {
