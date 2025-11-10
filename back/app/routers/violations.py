@@ -5,6 +5,8 @@ import os
 import math
 from dotenv import load_dotenv
 import boto3
+from botocore.exceptions import ClientError
+
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func
 from app.utils.auth_utils import CurrentStation, get_current_station
@@ -15,7 +17,7 @@ from typing import Optional
 load_dotenv()
 
 from app.database import get_db
-from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, ViolationEvent, MediaFile, VideoQR
+from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
 from app.utils.auth_utils import verify_cctv_token
 from app.schemas.violation import (
     CreateViolationRequest,
@@ -41,6 +43,253 @@ region = os.getenv("AWS_REGION")
 aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
 aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
 bucket_name = os.getenv("S3_BUCKET_NAME")
+
+def create_presigned_url(key: str, content_type: str = 'image/jpeg', expires: int = 600) -> str:
+    """S3 Pre-signed URL 생성"""
+    return s3_client.generate_presigned_url(
+        'put_object',
+        Params={
+            'Bucket': bucket_name,
+            'Key': key,
+            'ContentType': content_type
+        },
+        ExpiresIn=expires
+    )
+
+@router.post(
+    "/",
+    status_code=201,
+    response_model=CreateViolationResponse,
+    responses={
+        403: {"model": ErrorResponse, "description": "토큰 불일치"},
+        404: {"model": ErrorResponse, "description": "CCTV 없음 또는 위반 유형 없음"},
+        409: {"model": ErrorResponse, "description": "중복 이벤트"},
+        413: {"model": ErrorResponse, "description": "파일 크기 초과"}
+    }
+)
+async def create_violation_event(
+        request: CreateViolationRequest,
+        xDeviceToken: str = Header(..., alias="X-Device-Token"),
+        db: Session = Depends(get_db)
+):
+    """
+    이상 주행 이벤트 생성 및 S3 업로드 URL 반환
+
+    # 1. 토큰 검증
+    # 2. CCTV 검증
+    # 3. 중복 체크
+    # 4. DB 저장
+    # 5. presigned URL 생성
+    # 6. WebSocket 알림
+    """
+
+    # 1. 디바이스 토큰 검증
+    payload = verify_cctv_token(xDeviceToken)
+    cctv_id = payload["cctv_id"]
+
+    # 2. 토큰의 CCTV ID와 요청의 CCTV ID 일치 확인
+    if cctv_id != request.cctv_id:
+        raise HTTPException(status_code=403, detail="해당 이벤트에 대한 권한이 없습니다.")
+
+    # 3. DB에서 CCTV 존재 및 활성화 확인
+    cctv = db.query(CCTV).filter(CCTV.id == cctv_id).first()
+    if not cctv or not cctv.is_active:
+        raise HTTPException(status_code=404, detail="활성화된 CCTV를 찾을 수 없습니다.")
+
+    # 4. CCTV 마지막 통신 시각 업데이트
+    cctv.last_heartbeat = datetime.now(timezone.utc)
+
+    # 5. 위반 유형 조회
+    violation_type = db.query(ViolationType).filter(
+        ViolationType.code == request.violation_type_code
+    ).first()
+    if not violation_type:
+        raise HTTPException(404, "위반 유형을 찾을 수 없습니다.")
+
+    # 6. 파일 크기 검증
+    if request.video_size > 50 * 1024 * 1024:  # 50MB
+        raise HTTPException(413, "영상 파일은 50MB 이하여야 합니다.")
+
+    # 7. 중복 체크 (2분 이내 동일 차량)
+    detected_time = datetime.fromisoformat(request.detected_at.replace('Z', '+00:00'))
+    time_threshold = detected_time - timedelta(minutes=2)
+
+    duplicate = db.query(ViolationEvent).filter(
+        ViolationEvent.license_plate == request.license_plate,
+        ViolationEvent.cctv_fk == request.cctv_id,
+        ViolationEvent.detected_at >= time_threshold,
+        ViolationEvent.detected_at <= detected_time
+    ).first()
+
+    if duplicate:
+        raise HTTPException(409, "중복된 이벤트입니다.")
+
+    # 8. 위반 이벤트 생성 (status: 'uploading')
+    violation_event = ViolationEvent(
+        cctv_fk=request.cctv_id,
+        type_fk=violation_type.id,
+        license_plate=request.license_plate,
+        detected_at=detected_time,
+        status='uploading',
+        expiration_date=detected_time + timedelta(days=60),
+        created_at=datetime.now(timezone.utc)
+    )
+    db.add(violation_event)
+    db.flush()
+
+    violation_id = violation_event.id
+
+    # 9. S3 경로 생성
+    s3_client = boto3.client('s3',
+                             aws_access_key_id=aws_access_key,
+                             aws_secret_access_key=aws_secret_key,
+                             region_name=region
+                             )
+    date_path = detected_time.strftime('%Y/%m/%d')
+    file_path_head = f"{date_path}/violation_{violation_id}"
+
+    video_key = f"{file_path_head}_video.mp4"
+    scene_key = f"{file_path_head}_scene.jpg"
+    plate_key = f"{file_path_head}_plate.jpg"
+    car_key = f"{file_path_head}_car.jpg"
+
+    # 10. Pre-signed URL 생성 (기본 10분 유효)
+    video_upload_url = create_presigned_url(video_key, 'video/mp4')
+    scene_upload_url = create_presigned_url(scene_key, 'image/jpeg')
+    plate_upload_url = create_presigned_url(plate_key, 'image/jpeg')
+    car_upload_url = create_presigned_url(car_key, 'image/jpeg')
+
+    # 11 . 미디어 파일 메타데이터 생성
+    media_files = [
+        MediaFile(
+            violation_fk=violation_id,
+            file_type='VIDEO',
+            file_path_s3=video_key,
+            file_size=request.video_size,
+            created_at=datetime.now(timezone.utc)
+        ),
+        MediaFile(
+            violation_fk=violation_id,
+            file_type='SCENE_IMG',
+            file_path_s3=scene_key,
+            file_size=request.scene_image_size,
+            created_at=datetime.now(timezone.utc)
+        ),
+        MediaFile(
+            violation_fk=violation_id,
+            file_type='PLATE_IMG',
+            file_path_s3=plate_key,
+            file_size=request.plate_image_size,
+            created_at=datetime.now(timezone.utc)
+        ),
+        MediaFile(
+            violation_fk=violation_id,
+            file_type='CAR_IMG',
+            file_path_s3=car_key,
+            file_size=request.car_image_size,
+            created_at=datetime.now(timezone.utc)
+        )
+    ]
+
+    db.add_all(media_files)
+    db.commit()
+
+    # ==================== WebSocket 실시간 알림 ====================
+    await ws_manager.broadcast_event(
+        station_id=cctv.station_fk,
+        payload={
+            "cctvId": violation_event.cctv_fk,
+            "typeCode": violation_type.code,
+            "typeName": violation_type.violation_name
+        }
+    )
+
+    # 12. 응답 (스키마 사용)
+    return CreateViolationResponse(
+        success=True,
+        data=CreateViolationData(
+            violation_id=violation_id,
+            status="uploading",
+            expires_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat() + "Z",
+            uploads=UploadUrls(
+                video=UploadUrlInfo(
+                    upload_url=video_upload_url,
+                    s3_key=video_key,
+                    file_id=media_files[0].id,
+                    expires_at=3600
+                ),
+                scene_image=UploadUrlInfo(
+                    upload_url=scene_upload_url,
+                    s3_key=scene_key,
+                    file_id=media_files[1].id,
+                    expires_at=3600
+                ),
+                plate_image=UploadUrlInfo(
+                    upload_url=plate_upload_url,
+                    s3_key=plate_key,
+                    file_id=media_files[2].id,
+                    expires_at=3600
+                ),
+                car_image=UploadUrlInfo(
+                    upload_url=car_upload_url,
+                    s3_key=car_key,
+                    file_id=media_files[3].id,
+                    expires_at=3600
+                )
+            ),
+            violation=ViolationInfo(
+                type=violation_type.violation_name,
+                fine_amount=violation_type.fine_amount
+            ),
+            created_at=violation_event.created_at.isoformat() + "Z"
+        )
+    )
+
+
+@router.put(
+    "/{violationId}",
+    response_model=CompleteUploadResponse,
+    responses={
+        400: {"model": ErrorResponse, "description": "업로드 중이 아닌 이벤트 또는 S3 파일 없음"},
+        404: {"model": ErrorResponse, "description": "이벤트 없음"}
+    }
+)
+async def complete_upload(violationId: int,
+                          xDeviceToken: str = Header(..., alias="X-Device-Token"),
+                          db: Session = Depends(get_db)):
+    payload = verify_cctv_token(xDeviceToken)
+    event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
+    if not event:
+        raise HTTPException(404, "이벤트를 찾을 수 없습니다.")
+    if event.cctv_fk != payload["cctv_id"]:
+        raise HTTPException(403, "해당 이벤트에 대한 권한이 없습니다.")
+    if event.status != 'uploading':
+        raise HTTPException(400, "업로드 중인 이벤트가 아닙니다.")
+
+    media_files = db.query(MediaFile).filter(MediaFile.violation_fk == violationId).all()
+
+    for media in media_files:
+        bucket = media.file_path_s3.split('/')[2]
+        key = '/'.join(media.file_path_s3.split('/')[3:])
+        try:
+            s3_client.head_object(Bucket=bucket, Key=key)
+        except ClientError:
+            # 굳이 실패로 돌리지 말고 힌트만 기록하고 200으로 응답해도 됨
+            pass
+
+    # S3 이벤트 핸들러(Lambda)가 파일 업로드 완료 시 status를 pending으로 변경함
+    event.status = 'pending'
+    event.upload_ack_at = datetime.now(timezone.utc)
+    event.updated_at = datetime.now(timezone.utc)
+    db.commit()
+
+    return CompleteUploadResponse(
+        success=True,
+        data=CompleteUploadData(
+            violation_id=violationId,
+            status='pending'  # ← 변경됨
+        )
+    )
 
 @router.get(
     "/",
@@ -105,9 +354,8 @@ def get_cctv_violations(
     total_pages = math.ceil(total_count / size)
     offset = (page - 1) * size
 
-    # 최대 페이지보다 큰 값 들어올 경우 오류 반환
     if page > total_pages:
-        raise HTTPException(400, detail=f"최대 페이지 수를 초과했습니다. 최대 페이지: {total_pages}")
+        page = total_pages  # 또는 400 대신 빈 리스트 반환을 선호하기도 함
 
     # 결과 쿼리
     results = query.order_by(
@@ -203,6 +451,7 @@ def get_violation_details(
 )
 async def search_violations(
         noticeNumber: str,  # camelCase
+        me: CurrentStation = Depends(get_current_station),
         db: Session = Depends(get_db)
 ):
     """

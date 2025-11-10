@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
 from app.schemas.base_schema import BaseSchema
 
@@ -10,3 +10,16 @@ class QRVerificationData(BaseSchema):
 class QRVerificationResponse(BaseSchema):
     success: bool = True
     data: QRVerificationData
+
+    model_config = ConfigDict(
+        json_schema_extra = {
+            "example": {
+                "success": True,
+                "data": {
+                    "notice_number": "NT-2025-000001",
+                    "video_url": "2025/11/04/violation_123_video.mp4",
+                    "expires_at": "2025-12-04"
+                }
+            }
+        }
+    )
