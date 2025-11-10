@@ -8,11 +8,14 @@ from __future__ import annotations
 from datetime import datetime, timedelta, date, timezone
 from typing import Any, Dict
 import os
+import csv
+import secrets
 from dotenv import load_dotenv
+from app.utils.auth_utils import hash_password
 load_dotenv()
 
 from sqlalchemy import (
-    create_engine, MetaData, Table, select, insert, update, func, and_, literal_column
+    create_engine, MetaData, Table, select, insert, update, func, text, and_, literal_column
 )
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
@@ -24,84 +27,77 @@ if not DATABASE_URL:
     raise SystemExit("환경변수 DATABASE_URL을 설정하세요.")
 
 engine = create_engine(DATABASE_URL, future=True)
-md = MetaData()
 
 with engine.begin() as conn:
-    # --- 스키마 반영(테이블 이미 존재한다고 가정) ---
-    md.reflect(conn)
-
-    police_station: Table = md.tables["police_station"]
-    violation_type: Table = md.tables["violation_type"]
-    car_info: Table = md.tables["car_info"]
-    cctv: Table = md.tables["cctv"]
-    violation_event: Table = md.tables["violation_event"]
-    media_file: Table = md.tables["media_file"]
-    notice: Table = md.tables["notice"]
-    video_qr: Table = md.tables["video_qr"]
-
     # --- 기존 데이터 삭제 (순서 중요: 외래 키 제약조건 고려) ---
     print("🗑️ 기존 데이터 삭제 중...")
-
-    # 삭제 순서: 외래 키 제약조건을 고려하여 자식 테이블부터 삭제
-    conn.execute(video_qr.delete())
-    conn.execute(notice.delete())
-    conn.execute(media_file.delete())
-    conn.execute(violation_event.delete())
-    conn.execute(cctv.delete())
-    conn.execute(car_info.delete())
-    conn.execute(violation_type.delete())
-    conn.execute(police_station.delete())
-
+    conn.execute(text('TRUNCATE TABLE video_qr RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE notice RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE media_file RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE car_info RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE violation_type RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE violation_event RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE cctv RESTART IDENTITY CASCADE;'))
+    conn.execute(text('TRUNCATE TABLE police_station RESTART IDENTITY CASCADE;'))
     print("✅ 기존 데이터 삭제 완료!")
 
     now = datetime.now(timezone.utc)
 
     # -----------------------------
-    # 1) police_station: 강남경찰서 1건 확보
+    # 1) police_station
     # -----------------------------
-    station_name = "강남경찰서"
-    station_row = conn.execute(
-        select(police_station.c.id).where(police_station.c.station_name == station_name).limit(1)
-    ).first()
+    with open("cctv_mapping/police_station_with_code.csv", "r", encoding="utf-8") as police_raw:
+        lines = csv.reader(police_raw)
+        header = next(lines)
+        for line in lines:
+            station_name = line[0]
+            station_address = line[2]
+            code = line[5]
+            ran = str(secrets.randbelow(99999))
+            ran = "0" * (5 - len(ran)) + ran
 
-    if station_row is None:
-        res = conn.execute(
-            insert(police_station).values(
-                station_code="RC-1810357-12345",
-                password="$2b$12$i2JRB9MD9G4Vpu4wfIEeqOMvAx1JesYGQzn.BCjHuUFWUYWCH/w/e",
-                station_name=station_name,
-                allowed_ip_range="0.0.0.0/0",
-                address="서울특별시 강남구 테헤란로 114",
-                boundary_polygon={
-                    "type": "Polygon",
-                    "coordinates": [[[127.0276, 37.4979], [127.0286, 37.4979],
-                                     [127.0286, 37.4989], [127.0276, 37.4989],
-                                     [127.0276, 37.4979]]]
-                },
-                created_at=func.now(),
-                updated_at=func.now(),
-            ).returning(police_station.c.id)
-        )
-        station_id = res.scalar_one()
-    else:
-        station_id = station_row.id
+            station_row = conn.execute(
+                select(police_station.c.id).where(police_station.c.station_name == station_name).limit(1)
+            ).first()
+
+            if station_row is None:
+                final_code = "RC-" + code + "-" + ran
+                # 디버깅용 서울 강남 경찰서 정보 출력
+                if station_name == "서울 강남 경찰서":
+                    print(f"서울 강남 경찰서 ID/PW: {final_code}")
+
+                res = conn.execute(
+                    insert(police_station).values(
+                        station_code=final_code,
+                        password=hash_password(final_code),
+                        station_name=station_name,
+                        allowed_ip_range="0.0.0.0/0",
+                        address=station_address,
+                        created_at=func.now(),
+                        updated_at=func.now(),
+                    ).returning(police_station.c.id)
+                )
+                station_id = res.scalar_one()
+            else:
+                station_id = station_row.id
 
     # --------------------------------
-    # 2) violation_type: 7건 보장(코드 기준)
+    # 2) violation_type
     # --------------------------------
     vt_defs = [
-        ("NO_TURN_SIGNAL",         "방향지시등 불이행",         "방향지시등 없이 차선 변경(도로교통법)",           30000),
-        ("SOLID_LINE_CHANGE",      "실선구간 차선변경",         "실선구간에서의 차선 변경",                       30000),
-        ("SIMULTANEOUS_LANE_CHANGE","동시 차로변경",           "여러 차량과 동시에 차로 변경",                   30000),
-        ("LANE_CROSSING",          "차선 물기",                 "차선을 걸치거나 물며 주행",                       30000),
-        ("DOUBLE_LANE_CHANGE",     "2개 차로 연속 변경",        "두 개 차로를 연속으로 변경",                     30000),
-        ("CONGESTED_LANE_CHANGE",  "정체구간 차선변경",         "정체 중 차선 변경",                              30000),
-        ("UNSAFE_DISTANCE_CHANGE", "안전거리 미확보 차선변경",  "앞차와 거리 미확보 상태에서 차선 변경",           20000),
+        # ("NO_TURN_SIGNAL", "방향지시등 불이행", "방향지시등 없이 차선 변경(도로교통법)", 30000),
+        ("SOLID_LINE_CHANGE", "실선구간 차선변경", "실선구간에서의 차선 변경", "도로교통법 제14조 제5항 및 동법 시행규칙 별표 6 - '진로변경 위반’", 30000),
+        ("SIMULTANEOUS_LANE_CHANGE", "동시 차로변경", "여러 차량과 동시에 차로 변경", "도로교통법 제19조 제3항", 30000),
+        ("LANE_CROSSING", "차선 물기", "차선을 걸치거나 물며 주행", "도로교통법 제14조(차로의 설치 등) 제2항의 차로 통행 준수 의무 위반", 30000),
+        ("DOUBLE_LANE_CHANGE", "2개 차로 연속 변경", "두 개 차로를 연속으로 변경", "도로교통법 제19조(안전거리 확보 등)", 30000),
+        ("CENTER_LINE", "중앙선 침범", "중앙선 침범", "도로교통법 제13조 제3항", 60000),
+        ("STOP_LINE", "정지선 침범",  "정지선 침범", "도로교통법 제5조 제1항(신호 또는 지시에 따를 의무)", 60000),
+        ("TAILGATING", "꼬리물기", "꼬리물기", "도로교통법 제25조 5항", 40000)
     ]
 
     # code가 유니크 제약은 없다고 주어졌으므로, 존재 확인 후 없으면 insert
     code_to_type_id: Dict[str, int] = {}
-    for code, name, desc, fine in vt_defs:
+    for code, name, desc, law, fine in vt_defs:
         row = conn.execute(
             select(violation_type.c.id).where(violation_type.c.code == code).limit(1)
         ).first()
@@ -111,7 +107,7 @@ with engine.begin() as conn:
                     code=code,
                     violation_name=name,
                     description=desc,
-                    law=None,
+                    law=law,
                     fine_amount=fine,
                     created_at=func.now(),
                 ).returning(violation_type.c.id)
@@ -137,64 +133,68 @@ with engine.begin() as conn:
     )
 
     # --------------------------------
-    # 4) cctv: 3대
+    # 4) cctv
     # --------------------------------
-    cctv_defs = [
-        ("CCTV-GL-001", "강남대로 CCTV 1", 127.02760000, 37.49790000, "서울 강남구 강남대로 1"),
-        ("CCTV-GL-002", "강남대로 CCTV 2", 127.02860000, 37.49840000, "서울 강남구 강남대로 2"),
-        ("CCTV-GL-003", "강남대로 CCTV 3", 127.02690000, 37.49890000, "서울 강남구 강남대로 3"),
-    ]
-    external_to_cctv_id: Dict[str, int] = {}
-    for ek, name, x, y, addr in cctv_defs:
-        row = conn.execute(
-            select(cctv.c.id).where(cctv.c.external_key == ek).limit(1)
-        ).first()
-        if row is None:
-            r = conn.execute(
-                insert(cctv).values(
-                    station_fk=station_id,
-                    cctv_name=name,
-                    external_kind="GN",
-                    external_key=ek,
-                    x_coord=x,
-                    y_coord=y,
-                    address=addr,
-                    is_active=True,
-                ).returning(cctv.c.id)
-            )
-            cid = r.scalar_one()
-        else:
-            cid = row.id
-        external_to_cctv_id[ek] = cid
+    with open("cctv_mapping/final_mapping_cctv.csv", "r", encoding="utf-8") as cctv_raw:
+        lines = csv.reader(cctv_raw)
+        header = next(lines)
+        for line in lines:
+            cctv_name = line[1]
+            x_coord = line[3]
+            y_coord = line[4]
+            department_station = line[7]
+            url = line[9]
 
-        # 토큰 생성
-        token_data = create_cctv_token(cid, station_id)
+            row = conn.execute(
+                select(cctv.c.id).where(cctv.c.cctv_name == cctv_name).limit(1)
+            ).first()
 
-        # 토큰 업데이트
-        conn.execute(
-            update(cctv).where(cctv.c.id == cid).values(
-                device_token=token_data["token"],
-                token_issued_at=token_data["issued_at"],
-                last_heartbeat=token_data["issued_at"]
+            department_row = conn.execute(
+                select(police_station.c.id).where(police_station.c.station_name == department_station).limit(1)
+            ).first()
+
+            if row is None:
+                r = conn.execute(
+                    insert(cctv).values(
+                        station_fk=department_row.id,
+                        cctv_name=cctv_name,
+                        external_url=url,
+                        x_coord=x_coord,
+                        y_coord=y_coord,
+                        is_active=True,
+                    ).returning(cctv.c.id)
+                )
+                cid = r.scalar_one()
+            else:
+                cid = row.id
+
+            # 토큰 생성
+            token_data = create_cctv_token(cid, department_row.id)
+
+            # 토큰 업데이트
+            conn.execute(
+                update(cctv).where(cctv.c.id == cid).values(
+                    device_token=token_data["token"],
+                    token_issued_at=token_data["issued_at"],
+                    last_heartbeat=token_data["issued_at"]
+                )
             )
-        )
     # ----------------------------------------
     # 5) violation_event: 5건 (E1,E2,E4 → notice 대상 / E3,E5 → 미생성)
     # ----------------------------------------
     # 이벤트 메타(어떤 위반/어느 CCTV/어떤 차량/감지시각)
     detected_now = datetime.now(timezone.utc)
     ev_defs = [
-        # tag,          code,                    cctv_external, plate,   detected_at offset (days)
-        ("E1", "NO_TURN_SIGNAL",          "CCTV-GL-001", "12가3456", detected_now - timedelta(days=2)),
-        ("E2", "SOLID_LINE_CHANGE",       "CCTV-GL-002", "34나5678", detected_now - timedelta(days=1)),
-        ("E3", "LANE_CROSSING",           "CCTV-GL-002", "56다7890", detected_now - timedelta(days=0)),
-        ("E4", "DOUBLE_LANE_CHANGE",      "CCTV-GL-003", "78라1234", detected_now - timedelta(days=0)),
-        ("E5", "CONGESTED_LANE_CHANGE",   "CCTV-GL-001", "90마5678", detected_now - timedelta(days=0)),
+        # tag,     code,            cctv_id, plate,   detected_at offset (days)
+        ("E1", "SOLID_LINE_CHANGE", 10818, "12가3456", detected_now - timedelta(days=2)),
+        ("E2", "LANE_CROSSING", 10818, "34나5678", detected_now - timedelta(days=1)),
+        ("E3", "LANE_CROSSING", 11095, "56다7890", detected_now - timedelta(days=0)),
+        ("E4", "DOUBLE_LANE_CHANGE", 11095, "78라1234", detected_now - timedelta(days=0)),
+        ("E5", "CENTER_LINE", 11095, "90마5678", detected_now - timedelta(days=0)),
     ]
     tag_to_event_id: Dict[str, int] = {}
-    for tag, vt_code, cctv_key, plate, detected_at in ev_defs:
+    for tag, vt_code, cctv_id, plate, detected_at in ev_defs:
         type_id = code_to_type_id[vt_code]
-        cctv_id = external_to_cctv_id[cctv_key]
         r = conn.execute(
             insert(violation_event).values(
                 type_fk=type_id,

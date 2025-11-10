@@ -14,7 +14,7 @@ class LoginRequest(BaseSchema):
         json_schema_extra = {
             "example": {
                 "stationCode": "RC-1810357-12345",
-                "password": "gangnam"
+                "password": "RC-1810357-12345"
             }
         }
     )
@@ -25,7 +25,6 @@ class StationInfo(BaseSchema):
     station_code: str
     station_name: str
     address: str
-    boundary: Optional[dict] = None
 
 
 class LoginData(BaseSchema):
@@ -56,18 +55,6 @@ class LoginResponse(BaseSchema):
                         "stationCode": "RC-1810357-12345",
                         "stationName": "강남경찰서",
                         "address": "서울특별시 강남구 테헤란로 114",
-                        "boundary": {
-                            "type": "Polygon",
-                            "coordinates": [
-                                [
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979]
-                                ]
-                            ]
-                        }
                     }
                 }
             }

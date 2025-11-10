@@ -218,24 +218,24 @@ class CctvViolationResponse(BaseSchema):
     model_config = ConfigDict(
         json_schema_extra = {
             "example": {
-                "success": True,
-                "data": {
+                  "success": True,
+                  "data": {
                     "items": [
-                        {
-                            "violationId": 34,
-                            "noticeNumber": "NT-2025-000005",
-                            "violationCode": "NO_TURN_SIGNAL",
-                            "carNumber": "23가3790",
-                            "violationName": "방향지시등 불이행",
-                            "detectedAt": "2025-11-05T09:20:00"
-                        }
+                      {
+                        "violationId": 4,
+                        "noticeNumber": "NT-2025-000003",
+                        "violationCode": "DOUBLE_LANE_CHANGE",
+                        "carNumber": "78라1234",
+                        "violationName": "2개 차로 연속 변경",
+                        "detectedAt": "2025-11-10T18:34:00.175826"
+                      }
                     ],
                     "cctvName": "서울강남경찰서",
                     "total": 1,
                     "page": 1,
                     "size": 10,
                     "totalPages": 1
-                }
+                  }
             }
         }
     )

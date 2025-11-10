@@ -33,8 +33,7 @@ def get_dashboard(
     if not st:
         raise HTTPException(status_code=404, detail="요청한 경찰서 코드 데이터를 찾을 수 없습니다.")
     rows = (
-        db.query(CCTV.id, CCTV.cctv_name, CCTV.x_coord, CCTV.y_coord, CCTV.external_kind, CCTV.external_key,
-                 CCTV.address)
+        db.query(CCTV.id, CCTV.cctv_name, CCTV.x_coord, CCTV.y_coord, CCTV.external_url)
         .filter(CCTV.station_fk == me.id)
         .all()
         )
@@ -44,9 +43,7 @@ def get_dashboard(
             "name": r[1],
             "x_coord": _decimal_to_float(r[2]),
             "y_coord": _decimal_to_float(r[3]),
-            "external_kind": r[4],
-            "external_key": r[5],
-            "address": r[6],
+            "external_url": r[4],
         } for r in rows
     ]
     cctvs = [CctvItem(**row) for row in cctvs_rows]
