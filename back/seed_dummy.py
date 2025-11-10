@@ -11,15 +11,11 @@ import os
 import csv
 import secrets
 from dotenv import load_dotenv
-from app.utils.auth_utils import hash_password
 load_dotenv()
 
-from sqlalchemy import (
-    create_engine, MetaData, Table, select, insert, update, func, text, and_, literal_column
-)
+from sqlalchemy import create_engine, MetaData, Table, select, insert, update, func, text, and_, literal_column
 from sqlalchemy.dialects.postgresql import insert as pg_insert
-
-from app.utils.auth_utils import create_cctv_token, generate_qr_token
+from app.utils.auth_utils import create_cctv_token, generate_qr_token, hash_password
 
 DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 
@@ -27,8 +23,21 @@ if not DATABASE_URL:
     raise SystemExit("환경변수 DATABASE_URL을 설정하세요.")
 
 engine = create_engine(DATABASE_URL, future=True)
+md = MetaData()
 
 with engine.begin() as conn:
+    # --- 스키마 반영(테이블 이미 존재한다고 가정) ---
+    md.reflect(conn)
+
+    police_station: Table = md.tables["police_station"]
+    violation_type: Table = md.tables["violation_type"]
+    car_info: Table = md.tables["car_info"]
+    cctv: Table = md.tables["cctv"]
+    violation_event: Table = md.tables["violation_event"]
+    media_file: Table = md.tables["media_file"]
+    notice: Table = md.tables["notice"]
+    video_qr: Table = md.tables["video_qr"]
+
     # --- 기존 데이터 삭제 (순서 중요: 외래 키 제약조건 고려) ---
     print("🗑️ 기존 데이터 삭제 중...")
     conn.execute(text('TRUNCATE TABLE video_qr RESTART IDENTITY CASCADE;'))
