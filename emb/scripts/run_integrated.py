@@ -57,7 +57,7 @@ def main():
         print("   MQTT 없이 계속 진행")
         mqtt_client = None
 
-    # 카메라 설정
+    # 카메라 설정 및 생성
     cfg = CsiConfig(
         sensor_id=0,        # CAM0
         width=1280,
@@ -66,9 +66,15 @@ def main():
         flip_method=0       # 회전 없음
     )
 
+    # CSI 카메라 캡처 생성
+    csi_capture = CsiCapture(cfg)
+
     # 파이프라인 생성
     pipeline = IntegratedPipeline(
-        cfg=cfg,
+        capture=csi_capture,
+        frame_width=cfg.width,
+        frame_height=cfg.height,
+        fps=cfg.fps,
         max_queue=5,
         enable_plate_detection=True,   # 번호판 인식 활성화
         enable_clip_saving=True,        # 영상 저장 활성화

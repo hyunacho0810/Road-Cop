@@ -3,6 +3,7 @@ from __future__ import annotations
 import cv2
 from dataclasses import dataclass
 from typing import Optional, Tuple
+from emb.src.camera.base_capture import BaseCapture
 
 @dataclass
 class CsiConfig:
@@ -16,7 +17,7 @@ class CsiConfig:
     wbmode: Optional[int] = None # 화이트밸런스 모드 (0=off, 1=auto, 2=incandescent, ...)
     capture_timeout_ms: int = 2000
 
-class CsiCapture:
+class CsiCapture(BaseCapture):
     def __init__(self, cfg: CsiConfig):
         self.cfg = cfg
         self.cap: Optional[cv2.VideoCapture] = None
@@ -80,11 +81,3 @@ class CsiCapture:
         if self.cap is not None:
             self.cap.release()
             self.cap = None
-
-    # 컨텍스트 매니저로도 사용 가능
-    def __enter__(self) -> "CsiCapture":
-        self.open()
-        return self
-
-    def __exit__(self, exc_type, exc, tb):
-        self.close()
