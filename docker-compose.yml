@@ -21,6 +21,23 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+
+  # Redis 캐시
+  redis:
+    image: redis:7-alpine
+    container_name: redis-cache
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    networks:
+      - app-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   # FastAPI Blue 컨테이너
   backend-blue:
     build:
@@ -37,6 +54,7 @@ services:
       - app-network
     depends_on:
       - postgres
+      - redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -61,6 +79,7 @@ services:
       - app-network
     depends_on:
       - postgres
+      - redis
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
@@ -142,5 +161,6 @@ networks:
 
 volumes:
   postgres_data:
+  redis_data:
   logs:
 
