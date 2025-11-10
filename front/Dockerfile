@@ -33,6 +33,9 @@ RUN npm run build
 # ========================================
 FROM nginx:alpine
 
+# wget 설치 (healthcheck용)
+RUN apk add --no-cache wget
+
 # Nginx 설정 파일 복사
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
