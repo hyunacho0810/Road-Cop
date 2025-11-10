@@ -41,6 +41,12 @@ data/
 # Logs
 *.log
 logs/
+emb/data/logs/*
+!emb/data/logs/.gitkeep
+
+# Outputs
+emb/data/outputs/*
+!emb/data/outputs/.gitkeep
 
 # IDEs
 .vscode/
@@ -71,6 +77,8 @@ front/build/
 *.pt
 *.onnx
 *.h5
+*.engine
+*.trt
 models/
 
 # Uploads

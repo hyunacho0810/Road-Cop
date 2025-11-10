@@ -1,0 +1,249 @@
+"""
+백엔드 REST API 클라이언트
+위반 이벤트 생성 및 Presigned URL 요청
+"""
+
+import os
+import requests
+from typing import Dict, List, Optional, Any
+from datetime import datetime
+from pathlib import Path
+from dotenv import load_dotenv
+
+load_dotenv()
+
+
+class BackendClient:
+    """백엔드 API와 통신하는 클라이언트"""
+
+    def __init__(
+        self,
+        api_url: Optional[str] = None,
+        device_token: Optional[str] = None,
+        device_id: Optional[str] = None,
+        timeout: int = 10,
+        max_retries: int = 3
+    ):
+        """
+        Args:
+            api_url: 백엔드 API URL (기본값: 환경변수 BACKEND_API_URL)
+            device_token: 디바이스 인증 토큰 (기본값: 환경변수 EDGE_DEVICE_TOKEN)
+            device_id: 디바이스 ID (기본값: 환경변수 DEVICE_ID)
+            timeout: 요청 타임아웃 (초)
+            max_retries: 최대 재시도 횟수
+        """
+        self.api_url = api_url or os.getenv("BACKEND_API_URL", "http://localhost:8000/api")
+        self.device_token = device_token or os.getenv("EDGE_DEVICE_TOKEN")
+        self.device_id = device_id or os.getenv("DEVICE_ID", "device_001")
+        self.timeout = timeout
+        self.max_retries = max_retries
+
+        # 세션 생성 (연결 재사용)
+        self.session = requests.Session()
+        if self.device_token:
+            self.session.headers.update({"X-Device-Token": self.device_token})
+        self.session.headers.update({"Content-Type": "application/json"})
+
+    def create_violation(
+        self,
+        cctv_id: int,
+        violation_type_code: str,
+        license_plate: Optional[str],
+        detected_at: str,
+        file_paths: Dict[str, Optional[str]],
+        metadata: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, Any]:
+        """
+        위반 이벤트 생성 및 Presigned URL 요청 (API 명세서 기준)
+
+        Args:
+            cctv_id: CCTV ID
+            violation_type_code: 위반 유형 코드 (예: "NO_TURN_SIGNAL")
+            license_plate: 번호판 (인식 실패 시 None 가능)
+            detected_at: 탐지 시각 (ISO 8601 형식)
+            file_paths: 파일 경로
+                {
+                    'video': 'path/to/video.mp4',
+                    'sceneImage': 'path/to/scene.jpg',
+                    'licensePlateImage': 'path/to/plate.jpg',
+                    'carImage': 'path/to/car.jpg'
+                }
+            metadata: 추가 메타데이터 (선택)
+
+        Returns:
+            {
+                "eventId": 8,
+                "status": "uploading",
+                "expiresAt": "2025-11-01T03:32:52.364219+00:00Z",
+                "uploads": {
+                    "video": {"uploadUrl": "...", "s3Key": "...", "fileId": 11, "expiresIn": 3600},
+                    "sceneImage": {...},
+                    "licensePlateImage": {...},
+                    "carImage": {...}
+                },
+                "violation": {
+                    "type": "방향지시등 불이행",
+                    "fineAmount": 30000
+                },
+                "createdAt": "2025-11-01T11:32:52.120676Z"
+            }
+
+        Raises:
+            requests.RequestException: API 요청 실패 시
+        """
+        endpoint = f"{self.api_url}/device/{self.device_id}/violation/create"
+
+        # 파일 크기 계산
+        def get_file_size(path: Optional[str]) -> Optional[int]:
+            if path and Path(path).exists():
+                return Path(path).stat().st_size
+            return None
+
+        # 요청 페이로드 구성 (API 명세서 기준)
+        payload = {
+            "cctvId": cctv_id,
+            "violationTypeCode": violation_type_code,
+            "detectedAt": detected_at
+        }
+
+        # 번호판 (선택적)
+        if license_plate:
+            payload["licensePlate"] = license_plate
+
+        # 파일 크기 추가 (명세서 필수/선택 필드)
+        video_size = get_file_size(file_paths.get('video'))
+        if video_size:
+            payload["videoSize"] = video_size
+
+        scene_size = get_file_size(file_paths.get('sceneImage'))
+        if scene_size:
+            payload["sceneImageSize"] = scene_size
+
+        plate_size = get_file_size(file_paths.get('licensePlateImage'))
+        if plate_size:
+            payload["licensePlateImageSize"] = plate_size
+
+        car_size = get_file_size(file_paths.get('carImage'))
+        if car_size:
+            payload["carImageSize"] = car_size
+
+        # 메타데이터 (선택적)
+        if metadata:
+            payload["metadata"] = metadata
+
+        # 재시도 로직
+        last_exception = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                response = self.session.post(
+                    endpoint,
+                    json=payload,
+                    timeout=self.timeout
+                )
+                response.raise_for_status()
+
+                # 응답 파싱
+                data = response.json()
+
+                if not data.get("success"):
+                    raise requests.RequestException(f"API 응답 실패: {data}")
+
+                print(f"✅ 위반 이벤트 생성 성공 (이벤트 ID: {data['data']['eventId']})")
+                return data['data']
+
+            except requests.exceptions.Timeout:
+                last_exception = f"타임아웃 ({self.timeout}초 초과)"
+                print(f"⚠️  시도 {attempt}/{self.max_retries}: {last_exception}")
+
+            except requests.exceptions.ConnectionError as e:
+                last_exception = f"연결 오류: {e}"
+                print(f"⚠️  시도 {attempt}/{self.max_retries}: 백엔드 연결 실패")
+
+            except requests.exceptions.HTTPError as e:
+                last_exception = f"HTTP 오류: {e.response.status_code}"
+                print(f"⚠️  시도 {attempt}/{self.max_retries}: {last_exception}")
+                if e.response.status_code == 422:
+                    print(f"   상세: {e.response.json()}")
+                # 4xx 오류는 재시도하지 않음
+                if 400 <= e.response.status_code < 500:
+                    raise
+
+            except Exception as e:
+                last_exception = f"알 수 없는 오류: {e}"
+                print(f"⚠️  시도 {attempt}/{self.max_retries}: {last_exception}")
+
+        # 모든 재시도 실패
+        raise requests.RequestException(
+            f"위반 이벤트 생성 실패 ({self.max_retries}회 재시도): {last_exception}"
+        )
+
+    def close(self):
+        """세션 종료"""
+        self.session.close()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+
+
+# 테스트 코드
+if __name__ == "__main__":
+    from datetime import datetime, timezone
+    import tempfile
+
+    # 테스트용 임시 파일 생성
+    with tempfile.NamedTemporaryFile(mode='wb', suffix='.mp4', delete=False) as f:
+        f.write(b"fake video data")
+        video_path = f.name
+
+    with tempfile.NamedTemporaryFile(mode='wb', suffix='.jpg', delete=False) as f:
+        f.write(b"fake image data")
+        image_path = f.name
+
+    # 테스트용 클라이언트 생성
+    client = BackendClient(
+        api_url="http://localhost:8000/api",  # 테스트 서버
+        timeout=5
+    )
+
+    try:
+        # 위반 이벤트 생성 요청
+        result = client.create_violation(
+            cctv_id=1,
+            violation_type_code="NO_TURN_SIGNAL",
+            license_plate="12가3456",
+            detected_at=datetime.now(timezone.utc).isoformat(),
+            file_paths={
+                'video': video_path,
+                'sceneImage': image_path,
+                'licensePlateImage': image_path,
+                'carImage': image_path
+            },
+            metadata={"test": True}
+        )
+
+        print("\n=== 위반 이벤트 생성 결과 ===")
+        print(f"이벤트 ID: {result['eventId']}")
+        print(f"상태: {result['status']}")
+        print(f"만료: {result['expiresAt']}")
+        print(f"위반 유형: {result['violation']['type']}")
+        print(f"과태료: {result['violation']['fineAmount']}원")
+        print("\n업로드 URL:")
+        for file_type, upload_info in result['uploads'].items():
+            print(f"  {file_type}:")
+            print(f"    URL: {upload_info['uploadUrl'][:50]}...")
+            print(f"    S3 Key: {upload_info['s3Key']}")
+
+    except Exception as e:
+        print(f"❌ 테스트 실패: {e}")
+        import traceback
+        traceback.print_exc()
+
+    finally:
+        client.close()
+        # 임시 파일 정리
+        import os
+        os.unlink(video_path)
+        os.unlink(image_path)
