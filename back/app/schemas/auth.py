@@ -1,6 +1,7 @@
 """
 인증 API 스키마 (Pydantic models)
 """
+from datetime import datetime
 from typing import Optional
 from pydantic import Field, ConfigDict
 from app.schemas.base_schema import BaseSchema, ErrorDetail, ErrorResponse
@@ -82,24 +83,26 @@ class LogoutResponse(BaseSchema):
         }
     )
 
-class RefreshData(BaseSchema):
-    access_token : str
-    token_type : str
-    expires_at : int
+class RefreshTokenData(BaseSchema):
+    access_token: str
+    token_type: str
+    expires_at: datetime = Field(..., description="업로드 만료 시각 (ISO 8601)")
 
 class RefreshTokenResponse(BaseSchema):
     """리프레시 토큰 응답"""
     success: bool = True
-    data: RefreshData
+    data:RefreshTokenData
 
     model_config = ConfigDict(
         json_schema_extra = {
             "example": {
                 "success": True,
                 "data": {
-                    "access_token": "",
-                    "token_type": "Bearer",
-                    "expires_at": ""
+                    "accessToken": "eyJhbGciOiJIU...",
+                    "tokenType": "Bearer",
+                    "expiresAt": "2025-10-31T11:30:00Z",
                 }
             }
-        })
+        }
+    )
+

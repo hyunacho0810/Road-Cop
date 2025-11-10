@@ -1,5 +1,10 @@
 # app/routers/violations.py
-from fastapi import APIRouter, HTTPException, Header, Depends, Query, Path
+from fastapi import (
+    APIRouter, HTTPException, Header, Depends, Query, Path,
+    Security, HTTPException, status
+)
+from fastapi.security import APIKeyHeader
+
 from sqlalchemy.orm import Session, joinedload
 import os
 import math
@@ -30,31 +35,31 @@ from app.schemas.violation import (
     CompleteUploadData,
     SearchViolationResponse,
     SearchViolationData,
-    CCTVEventData,
-    CCTVEventResponse,
-    CCTVEventItem,
+    CctvViolationData,
+    CctvViolationResponse,
+    CctvViolationItem,
     ViolationDetailData,
     ViolationDetailResponse,
 )
-from app.schemas.base_schema import ErrorResponse
+from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
+from app.services.s3_service import S3Service
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
-region = os.getenv("AWS_REGION")
-aws_access_key = os.getenv("AWS_ACCESS_KEY_ID")
-aws_secret_key = os.getenv("AWS_SECRET_ACCESS_KEY")
-bucket_name = os.getenv("S3_BUCKET_NAME")
 
-def create_presigned_url(key: str, content_type: str = 'image/jpeg', expires: int = 600) -> str:
-    """S3 Pre-signed URL 생성"""
-    return s3_client.generate_presigned_url(
-        'put_object',
-        Params={
-            'Bucket': bucket_name,
-            'Key': key,
-            'ContentType': content_type
-        },
-        ExpiresIn=expires
-    )
+s3_service = S3Service()
+
+device_token_header = APIKeyHeader(name="X-Device-Token", auto_error=False)
+
+def verify_device_token(x_device_token: str = Security(device_token_header)):
+    if not x_device_token:
+      raise HTTPException(
+          status_code=status.HTTP_403_FORBIDDEN,
+          detail="Could not validate device token"
+      )
+    # Perform token validation logic here
+    payload = verify_cctv_token(x_device_token)
+    return payload
+
 
 @router.post(
     "/",
@@ -69,22 +74,21 @@ def create_presigned_url(key: str, content_type: str = 'image/jpeg', expires: in
 )
 async def create_violation_event(
         request: CreateViolationRequest,
-        xDeviceToken: str = Header(..., alias="X-Device-Token"),
+        payload: dict = Depends(verify_device_token),
         db: Session = Depends(get_db)
 ):
     """
     이상 주행 이벤트 생성 및 S3 업로드 URL 반환
 
-    # 1. 토큰 검증
-    # 2. CCTV 검증
-    # 3. 중복 체크
-    # 4. DB 저장
-    # 5. presigned URL 생성
-    # 6. WebSocket 알림
+    1. 토큰 검증
+    2. CCTV 검증
+    3. 중복 체크
+    4. DB 저장
+    5. presigned URL 생성
+    6. WebSocket 알림
     """
 
     # 1. 디바이스 토큰 검증
-    payload = verify_cctv_token(xDeviceToken)
     cctv_id = payload["cctv_id"]
 
     # 2. 토큰의 CCTV ID와 요청의 CCTV ID 일치 확인
@@ -140,11 +144,6 @@ async def create_violation_event(
     violation_id = violation_event.id
 
     # 9. S3 경로 생성
-    s3_client = boto3.client('s3',
-                             aws_access_key_id=aws_access_key,
-                             aws_secret_access_key=aws_secret_key,
-                             region_name=region
-                             )
     date_path = detected_time.strftime('%Y/%m/%d')
     file_path_head = f"{date_path}/violation_{violation_id}"
 
@@ -154,10 +153,27 @@ async def create_violation_event(
     car_key = f"{file_path_head}_car.jpg"
 
     # 10. Pre-signed URL 생성 (기본 10분 유효)
-    video_upload_url = create_presigned_url(video_key, 'video/mp4')
-    scene_upload_url = create_presigned_url(scene_key, 'image/jpeg')
-    plate_upload_url = create_presigned_url(plate_key, 'image/jpeg')
-    car_upload_url = create_presigned_url(car_key, 'image/jpeg')
+    video_upload_url = s3_service.generate_upload_url(
+        object_key=video_key,
+        expiration=600,
+        content_type="video/mp4",
+    )
+    scene_upload_url = s3_service.generate_upload_url(
+        object_key=scene_key,
+        expiration=600,
+        content_type="image/jpeg",
+    )
+    plate_upload_url = s3_service.generate_upload_url(
+        object_key=plate_key,
+        expiration=600,
+        content_type="image/jpeg",
+    )
+    car_upload_url = s3_service.generate_upload_url(
+        object_key=car_key,
+        expiration=600,
+        content_type="image/jpeg",
+    )
+    now_utc = datetime.now(timezone.utc)
 
     # 11 . 미디어 파일 메타데이터 생성
     media_files = [
@@ -166,35 +182,50 @@ async def create_violation_event(
             file_type='VIDEO',
             file_path_s3=video_key,
             file_size=request.video_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='SCENE_IMG',
             file_path_s3=scene_key,
             file_size=request.scene_image_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='PLATE_IMG',
             file_path_s3=plate_key,
             file_size=request.plate_image_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='CAR_IMG',
             file_path_s3=car_key,
             file_size=request.car_image_size,
-            created_at=datetime.now(timezone.utc)
+            created_at=now_utc
         )
     ]
 
     db.add_all(media_files)
     db.commit()
 
-    # ==================== WebSocket 실시간 알림 ====================
+    # 12. 통고서(Notice) 생성
+    now_utc = datetime.now(timezone.utc)
+
+    notice = Notice(
+        violation_fk=violation_id,
+        station_fk=cctv.station_fk,
+        car_fk=violation_event.license_plate,
+        notice_number=None,
+        due_date=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
+        created_at=now_utc,
+        updated_at=now_utc,
+    )
+    db.add(notice)
+    db.flush()  # 여기서 notice.id가 채워짐
+
+    # 13. WebSocket 실시간 알림 ====================
     await ws_manager.broadcast_event(
         station_id=cctv.station_fk,
         payload={
@@ -204,13 +235,13 @@ async def create_violation_event(
         }
     )
 
-    # 12. 응답 (스키마 사용)
+    # 14. 응답 (스키마 사용)
     return CreateViolationResponse(
         success=True,
         data=CreateViolationData(
             violation_id=violation_id,
             status="uploading",
-            expires_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat() + "Z",
+            expires_at=(now_utc + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
             uploads=UploadUrls(
                 video=UploadUrlInfo(
                     upload_url=video_upload_url,
@@ -254,10 +285,11 @@ async def create_violation_event(
         404: {"model": ErrorResponse, "description": "이벤트 없음"}
     }
 )
-async def complete_upload(violationId: int,
-                          xDeviceToken: str = Header(..., alias="X-Device-Token"),
-                          db: Session = Depends(get_db)):
-    payload = verify_cctv_token(xDeviceToken)
+async def complete_upload(
+        violationId: int,
+        payload: dict = Depends(verify_device_token),
+        db: Session = Depends(get_db)
+):
     event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
     if not event:
         raise HTTPException(404, "이벤트를 찾을 수 없습니다.")
@@ -272,7 +304,7 @@ async def complete_upload(violationId: int,
         bucket = media.file_path_s3.split('/')[2]
         key = '/'.join(media.file_path_s3.split('/')[3:])
         try:
-            s3_client.head_object(Bucket=bucket, Key=key)
+            s3_service.head_object(Bucket=bucket, Key=key)
         except ClientError:
             # 굳이 실패로 돌리지 말고 힌트만 기록하고 200으로 응답해도 됨
             pass
@@ -294,46 +326,37 @@ async def complete_upload(violationId: int,
 @router.get(
     "/",
     status_code=200,
-    response_model=CCTVEventResponse,
+    response_model=CctvViolationResponse,
     responses={
+        **COMMON_RESPONSES,
         400: {"model": ErrorResponse, "description": "최대 페이지 수 초과"},
         403: {"model": ErrorResponse, "description": "CCTV 접근 권한 없음"},
         404: {"model": ErrorResponse, "description": "존재하지 않는 CCTV"}
     }
 )
 def get_cctv_violations(
-        cctvId: Optional[int] = Query(None, description="CCTV ID, null이면 전체 CCTV 조회"),
+        cctvId: int = Query(..., description="CCTV ID"),
         page: int = Query(1, ge=1, description="페이지 번호"),
         size: int = Query(10, ge=5, le=30, description="페이지당 항목 수"),
         me: CurrentStation = Depends(get_current_station),
         db: Session = Depends(get_db),
 ):
     """
-    오늘 해당 경찰서의 CCTV에서 발생한 오늘의 비정상주행 이벤트 불러오기
-    1. 경찰서의 특정 CCTV 조회
-    2. 오늘 날짜의 위반 이벤트 조회
-    3. 위반 정보와 함께 반환
+    경찰서 관할구역 내 CCTV에서 발생한 오늘의 비정상주행 이벤트 불러오기
+    1. 권한 검증: 해당 경찰서 관할 CCTV만 조회 가능
+    2. 오늘 날짜 필터링
+    3. 위반 정보와 함께 반환 (페이지네이션 지원)
     """
     start, now = today_range()
 
-    # CCTV 존재 여부 확인 및 권한 검증
-    query_filter = []
-    if cctvId:
-        cctv = db.get(CCTV, cctvId)
-        if not cctv:
-            raise HTTPException(status_code=404, detail="요청한 CCTV를 찾을 수 없습니다.")
-        if cctv.station_fk != me.id:
-            raise HTTPException(status_code=403, detail="해당 CCTV에 접근할 권한이 없습니다.")
+    # 1. CCTV 존재 여부 및 권한 검증
+    cctv = db.get(CCTV, cctvId)
+    if not cctv:
+        raise HTTPException(status_code=404, detail="요청한 CCTV를 찾을 수 없습니다.")
+    if cctv.station_fk != me.id:
+        raise HTTPException(status_code=403, detail="해당 CCTV에 접근할 권한이 없습니다.")
 
-        query_filter.append(ViolationEvent.cctv_fk == cctvId)
-
-    # 공통 필터 추가
-    query_filter.extend([
-        ViolationEvent.detected_at >= start,
-        ViolationEvent.detected_at <= now
-    ])
-
-    # 쿼리 최적화: 한 번의 쿼리로 count와 데이터 가져오기
+    # 2. 쿼리 구성
     query = db.query(
         ViolationEvent.id,
         ViolationType.code,
@@ -345,26 +368,34 @@ def get_cctv_violations(
         ViolationType, ViolationEvent.type_fk == ViolationType.id
     ).join(
         Notice, ViolationEvent.id == Notice.violation_fk
-    ).filter(*query_filter)
+    ).filter(
+        ViolationEvent.cctv_fk == cctvId,
+        ViolationEvent.detected_at >= start,
+        ViolationEvent.detected_at <= now
+    )
 
-    # 총 개수 계산
+    # 3. 총 개수 계산
     total_count = query.count()
 
-    # 페이지네이션 계산
-    total_pages = math.ceil(total_count / size)
+    # 4. 페이지네이션 계산
+    total_pages = math.ceil(total_count / size) if total_count > 0 else 1
     offset = (page - 1) * size
 
-    if page > total_pages:
-        page = total_pages  # 또는 400 대신 빈 리스트 반환을 선호하기도 함
+    # 페이지 범위 초과 시 처리
+    if page > total_pages and total_count > 0:
+        raise HTTPException(
+            status_code=400,
+            detail=f"페이지 번호가 범위를 초과했습니다. (최대: {total_pages})"
+        )
 
-    # 결과 쿼리
+    # 5. 데이터 조회
     results = query.order_by(
         ViolationEvent.detected_at.desc()  # 최근 감지된 순으로 정렬
     ).offset(offset).limit(size).all()
 
     # 결과 변환
     items = [
-        CCTVEventItem(
+        CctvViolationItem(
             violation_id=result.id,
             notice_number=result.notice_number,
             violation_code=result.code,
@@ -374,9 +405,10 @@ def get_cctv_violations(
         ) for result in results
     ]
 
-    return CCTVEventResponse(
-        data=CCTVEventData(
+    return CctvViolationResponse(
+        data=CctvViolationData(
             items=items,
+            cctv_name=cctv.cctv_name,
             total=total_count,
             page=page,
             size=size,
@@ -384,10 +416,65 @@ def get_cctv_violations(
         )
     )
 
-@router.get("/{violationId}",
+@router.get(
+    "/search",
+    response_model=SearchViolationResponse,
+    responses={
+        **COMMON_RESPONSES,
+        404: {"model": ErrorResponse, "description": "고지서 없음"}
+    }
+)
+async def search_violations(
+        noticeNumber: str,  # camelCase
+        me: CurrentStation = Depends(get_current_station),
+        db: Session = Depends(get_db)
+):
+    """
+    고지서 번호로 위반 이벤트 검색
+
+    Query Parameters:
+    - noticeNumber: 고지서 번호 (예: NT-2025-000001)
+    """
+    # Notice 조회 (violation_event, media_file, video_qr 조인)
+    notice = db.query(Notice).options(
+        joinedload(Notice.violation_event).joinedload(ViolationEvent.violation_type),
+        joinedload(Notice.violation_event).joinedload(ViolationEvent.media_file),
+        joinedload(Notice.video_qr)
+    ).filter(Notice.notice_number == noticeNumber).first()
+
+    if not notice:
+        raise HTTPException(404, "해당 고지서를 찾을 수 없습니다.")
+
+    violation = notice.violation_event
+
+    # 미디어 파일 URL 구성
+    media_files = {}
+    for mf in violation.media_file:  # mf: MediaFile ORM 객체
+        media_files[mf.file_type] = mf.file_path_s3
+
+    return SearchViolationResponse(
+        success=True,
+        data=SearchViolationData(
+            violation_id=violation.id,
+            notice_id=notice.id,
+            notice_number=notice.notice_number,
+            license_plate=violation.license_plate,
+            violation_type=violation.violation_type.violation_name,
+            fine_amount=violation.violation_type.fine_amount,
+            detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
+            due_date=notice.due_date.isoformat() if notice.due_date else None,
+            status=violation.status,
+            media_files=media_files
+        )
+    )
+
+
+@router.get("/{violationId:int}",
             status_code=200,
             response_model=ViolationDetailResponse,
             responses={
+                **COMMON_RESPONSES,
+                403: {"model": ErrorResponse, "description": "CCTV 접근 권한 없음"},
                 404: {"model": ErrorResponse, "description": "존재하지 않는 CCTV"}
             }
 )
@@ -420,7 +507,7 @@ def get_violation_details(
         raise HTTPException(status_code=404, detail="요청한 비정상주행 이벤트를 찾을 수 없습니다.")
 
     # 미디어 파일 정리
-    media = {}
+    media_paths = {}
     first_result = results[0]
     violation_event = first_result[0]
     violation_type = first_result[1]
@@ -428,7 +515,11 @@ def get_violation_details(
     for result in results:
         media_file = result[2]
         if media_file and media_file.file_type and media_file.file_path_s3:
-            media[media_file.file_type] = media_file.file_path_s3
+            media_paths[media_file.file_type] = media_file.file_path_s3
+
+    # Generate presigned URLs for media files
+    s3_service = S3Service()
+    media = s3_service.get_presigned_urls_for_violation(media_paths)
 
     # 결과 변환
     return ViolationDetailResponse(
@@ -442,54 +533,3 @@ def get_violation_details(
         )
     )
 
-@router.get(
-    "/search",
-    response_model=SearchViolationResponse,
-    responses={
-        404: {"model": ErrorResponse, "description": "고지서 없음"}
-    }
-)
-async def search_violations(
-        noticeNumber: str,  # camelCase
-        me: CurrentStation = Depends(get_current_station),
-        db: Session = Depends(get_db)
-):
-    """
-    고지서 번호로 위반 이벤트 검색
-
-    Query Parameters:
-    - noticeNumber: 고지서 번호 (예: RN-2025-001)
-    """
-    # Notice 조회 (violation_event, media_file, video_qr 조인)
-    notice = db.query(Notice).options(
-        joinedload(Notice.violation_event).joinedload(ViolationEvent.violation_type),
-        joinedload(Notice.violation_event).joinedload(ViolationEvent.media_file),
-        joinedload(Notice.video_qr)
-    ).filter(Notice.notice_number == noticeNumber).first()
-
-    if not notice:
-        raise HTTPException(404, "해당 고지서를 찾을 수 없습니다.")
-
-    violation = notice.violation_event
-
-    # 미디어 파일 URL 구성
-    media = {}
-    for media in violation.media_file:
-        file_type, file_path_s3 = media
-        media[file_type] = file_path_s3
-
-    return SearchViolationResponse(
-        success=True,
-        data=SearchViolationData(
-            violation_id=violation.id,
-            notice_id=notice.id,
-            notice_number=notice.notice_number,
-            license_plate=violation.license_plate,
-            violation_type=violation.violation_type.violation_name,
-            fine_amount=violation.violation_type.fine_amount,
-            detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
-            due_date=notice.due_date.isoformat() if notice.due_date else None,
-            status=violation.status,
-            media_files=media
-        )
-    )

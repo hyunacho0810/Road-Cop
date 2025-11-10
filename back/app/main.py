@@ -123,6 +123,12 @@ app.include_router(notices.router)
 app.include_router(dashboards.router)
 app.include_router(ws_dashboard.router)
 
+
+@app.get("/")
+async def root():
+    return {"health_status": "ok"}
+
+
 @app.get("/api/v1/mqtt/status")
 async def mqtt_status():
     """MQTT 연결 상태 확인"""

@@ -30,7 +30,6 @@ security = HTTPBearer()
         401: {"model": ErrorResponse, "description": "인증 실패"},
         403: {"model": ErrorResponse, "description": "IP 차단"}
     },
-    # TODO response.set_cookie
 )
 async def login(
         request: Request,
@@ -105,10 +104,12 @@ async def login(
 
 @router.post("/refresh", response_model=RefreshTokenResponse)
 async def refresh_access_token(
-        refresh_token: str = Body(..., embed=True),
+        credentials: HTTPAuthorizationCredentials = Depends(security),
         db: Session = Depends(get_db)
 ):
     """액세스 토큰 갱신"""
+
+    refresh_token = credentials.credentials
 
     # 1. refresh 토큰 블랙리스트 체크
     if is_token_blacklisted(refresh_token):
@@ -150,7 +151,7 @@ async def refresh_access_token(
         "data": {
             "access_token": new_access_token,
             "token_type": "Bearer",
-            "expires_at": datetime.now(timezone.utc) + ACCESS_TOKEN_EXPIRE_MINUTES * 60
+            "expires_at": datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
         }
     }
 
