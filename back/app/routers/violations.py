@@ -80,12 +80,12 @@ async def create_violation_event(
     """
     이상 주행 이벤트 생성 및 S3 업로드 URL 반환
 
-    # 1. 토큰 검증
-    # 2. CCTV 검증
-    # 3. 중복 체크
-    # 4. DB 저장
-    # 5. presigned URL 생성
-    # 6. WebSocket 알림
+    1. 토큰 검증
+    2. CCTV 검증
+    3. 중복 체크
+    4. DB 저장
+    5. presigned URL 생성
+    6. WebSocket 알림
     """
 
     # 1. 디바이스 토큰 검증
