@@ -104,7 +104,7 @@ def verify_station_token(token: str) -> Dict:
 
     except ExpiredSignatureError:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_418_IM_A_TEAPOT,
             detail="토큰이 만료되었습니다."
         )
     except InvalidTokenError:
@@ -132,8 +132,16 @@ def verify_refresh_token(token: str) -> Optional[Dict]:
           return None
 
         return payload
-    except (ExpiredSignatureError, InvalidTokenError):
-        return None
+    except ExpiredSignatureError:
+        raise HTTPException(
+            status_code=status.HTTP_418_IM_A_TEAPOT,
+            detail="토큰이 만료되었습니다."
+        )
+    except InvalidTokenError:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="올바르지 않은 토큰입니다."
+        )
 
 
 def regenerate_access_token(refresh_token: str) -> Optional[str]:
@@ -311,7 +319,7 @@ def verify_cctv_token(token: str) -> Dict:
 
     except ExpiredSignatureError:
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_418_IM_A_TEAPOT,
             detail="토큰이 만료되었습니다."
         )
     except InvalidTokenError:
