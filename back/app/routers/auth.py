@@ -1,20 +1,23 @@
 # app/routers/auth.py
-from datetime import timedelta
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from datetime import datetime, timedelta, timezone
+from fastapi import APIRouter, Depends, HTTPException, Request, status, Body
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models import PoliceStation
-from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse
+from app.schemas.auth import LoginRequest, LoginResponse, LogoutResponse, RefreshTokenResponse
 from app.schemas.base_schema import ErrorResponse
 from app.utils.ip_utils import get_client_ip, is_ip_in_range
 from app.utils.auth_utils import (
     verify_password,
     create_access_token,
     create_refresh_token,
-    ACCESS_TOKEN_EXPIRE_MINUTES
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    is_token_blacklisted,
+    verify_refresh_token
 )
+from app.utils.redis_utils import blacklist_token
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
 security = HTTPBearer()
@@ -100,13 +103,66 @@ async def login(
         }
     }
 
+@router.post("/refresh", response_model=RefreshTokenResponse)
+async def refresh_access_token(
+        refresh_token: str = Body(..., embed=True),
+        db: Session = Depends(get_db)
+):
+    """액세스 토큰 갱신"""
+
+    # 1. refresh 토큰 블랙리스트 체크
+    if is_token_blacklisted(refresh_token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="로그아웃된 토큰입니다."
+        )
+
+    # 2. refresh 토큰 검증
+    payload = verify_refresh_token(refresh_token)
+    if not payload:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="유효하지 않은 refresh 토큰입니다."
+        )
+
+    # 3. 새 access token 발급
+    station_code = payload.get("sub")
+    station = db.query(PoliceStation).filter(
+        PoliceStation.station_code == station_code
+    ).first()
+
+    if not station:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="유효하지 않은 계정입니다."
+        )
+
+    new_access_token = create_access_token(
+        data={
+            "sub": station.station_code,
+            "station_id": station.id,
+            "station_name": station.station_name
+        }
+    )
+
+    return {
+        "success": True,
+        "data": {
+            "access_token": new_access_token,
+            "token_type": "Bearer",
+            "expires_at": datetime.now(timezone.utc) + ACCESS_TOKEN_EXPIRE_MINUTES * 60
+        }
+    }
+
 
 @router.post("/logout", response_model=LogoutResponse)
 async def logout(
         credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
     """로그아웃"""
-    # TODO: Redis 블랙리스트 구현
+    # Blacklist the current access token
+    blacklist_token(credentials.credentials, expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+
     return {
         "success": True,
         "data": {

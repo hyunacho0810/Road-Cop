@@ -15,6 +15,7 @@ from dotenv import load_dotenv
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models import PoliceStation, VideoQR
+from app.utils.redis_utils import is_token_blacklisted
 
 load_dotenv()
 
@@ -82,25 +83,21 @@ def verify_token(token: str) -> Optional[Dict]:
 
 
 def verify_station_token(token: str) -> Dict:
-    """
-    경찰서 JWT 토큰 검증 (HTTPException 발생)
+    """경찰서 JWT 토큰 검증"""
+    # Redis 블랙리스트 체크
+    if is_token_blacklisted(token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="로그아웃된 토큰입니다."
+        )
 
-    Args:
-        token: JWT 토큰 문자열
-
-    Returns:
-        payload dict
-
-    Raises:
-        HTTPException: 토큰이 유효하지 않거나 만료된 경우
-    """
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
 
         if not payload.get("station_id"):
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Invalid token: station_id missing"
+                detail="station_id가 없습니다."
             )
 
         return payload
@@ -116,6 +113,79 @@ def verify_station_token(token: str) -> Dict:
             detail="올바르지 않은 토큰입니다."
         )
 
+
+def verify_refresh_token(token: str) -> Optional[Dict]:
+    """
+      리프레시 토큰 검증
+
+    Args:
+      token: JWT 토큰 문자열
+
+    Returns:
+      payload dict 또는 None
+    """
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+
+        # 리프레시 토큰인지 확인
+        if payload.get("type") != "refresh":
+          return None
+
+        return payload
+    except (ExpiredSignatureError, InvalidTokenError):
+        return None
+
+
+def regenerate_access_token(refresh_token: str) -> Optional[str]:
+    """
+    리프레시 토큰을 사용하여 새 액세스 토큰 생성
+
+    Args:
+        refresh_token: 유효한 리프레시 토큰 문자열
+
+    Returns:
+        새로운 액세스 토큰 문자열 또는 None
+    """
+
+    refresh_payload = verify_refresh_token(refresh_token)
+
+    if not refresh_payload:
+        return None
+
+    # 리프레시 토큰의 페이로드에서 필요한 데이터 추출
+    access_token_data = {
+        "station_id": refresh_payload.get("station_id"),
+        "sub": refresh_payload.get("sub")
+    }
+
+    # 새 액세스 토큰 생성 (기본 만료 시간 사용)
+    return create_access_token(access_token_data)
+
+
+def handle_token_refresh(refresh_token: str) -> Optional[str]:
+    """
+    Attempt to generate a new access token using a valid refresh token
+
+    Args:
+      refresh_token: Current refresh token
+
+    Returns:
+      New access token or None if refresh is not possible
+    """
+    # First, verify the refresh token is valid and not expired
+    refresh_payload = verify_refresh_token(refresh_token)
+
+    if not refresh_payload:
+        # Refresh token is invalid or expired
+        return None
+
+    # Generate a new access token
+    new_access_token = regenerate_access_token(refresh_token)
+
+    return new_access_token
+
+# ==================== get current station =============
+
 class CurrentStation:
     def __init__(self, id: int, code: str):
         self.id = id
@@ -125,16 +195,26 @@ def get_current_station(
     creds: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db),
 ) -> CurrentStation:
-    payload = verify_station_token(creds.credentials)
+    token = creds.credentials
+
+    # 1. Redis 블랙리스트 체크 (로그아웃된 토큰인지)
+    if is_token_blacklisted(token):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="로그아웃된 토큰입니다."
+        )
+
+    # 2. 토큰 검증
+    payload = verify_station_token(token)
     station_id = payload.get("station_id")
-    station_code = payload.get("sub")
 
-    if not station_id or not station_code:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed token payload")
-
+    # 3. DB 검증
     ps = db.get(PoliceStation, station_id)
-    if not ps or ps.station_code != station_code:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Account not found or mismatched")
+    if not ps:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="유효하지 않은 계정입니다."
+        )
 
     return CurrentStation(id=ps.id, code=ps.station_code)
 

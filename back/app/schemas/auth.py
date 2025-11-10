@@ -2,7 +2,7 @@
 인증 API 스키마 (Pydantic models)
 """
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import Field, ConfigDict
 from app.schemas.base_schema import BaseSchema, ErrorDetail, ErrorResponse
 
 class LoginRequest(BaseSchema):
@@ -81,3 +81,25 @@ class LogoutResponse(BaseSchema):
             }
         }
     )
+
+class RefreshData(BaseSchema):
+    access_token : str
+    token_type : str
+    expires_at : int
+
+class RefreshTokenResponse(BaseSchema):
+    """리프레시 토큰 응답"""
+    success: bool = True
+    data: RefreshData
+
+    model_config = ConfigDict(
+        json_schema_extra = {
+            "example": {
+                "success": True,
+                "data": {
+                    "access_token": "",
+                    "token_type": "Bearer",
+                    "expires_at": ""
+                }
+            }
+        })
