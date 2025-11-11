@@ -128,32 +128,48 @@ def compute_iou(bbox1: List[float], bbox2: List[float]) -> float:
 def compute_overlap_ratio(bbox1: List[float], bbox2: List[float]) -> float:
     """
     bbox1이 bbox2와 겹치는 비율
-    
+
     Args:
         bbox1: 대상 bbox [x1, y1, x2, y2]
         bbox2: 기준 bbox [x1, y1, x2, y2]
-    
+
     Returns:
         ratio: bbox1 영역 대비 겹치는 비율
     """
     x1_1, y1_1, x2_1, y2_1 = bbox1
     x1_2, y1_2, x2_2, y2_2 = bbox2
-    
+
     # 교집합
     x1_i = max(x1_1, x1_2)
     y1_i = max(y1_1, y1_2)
     x2_i = min(x2_1, x2_2)
     y2_i = min(y2_1, y2_2)
-    
+
     if x2_i < x1_i or y2_i < y1_i:
         return 0.0
-    
+
     inter_area = (x2_i - x1_i) * (y2_i - y1_i)
     area1 = (x2_1 - x1_1) * (y2_1 - y1_1)
-    
+
     ratio = inter_area / area1 if area1 > 0 else 0.0
-    
+
     return ratio
+
+
+def bbox_overlap_ratio(bbox1: List[float], bbox2: List[float]) -> float:
+    """
+    bbox1이 bbox2와 겹치는 비율 (compute_overlap_ratio와 동일)
+
+    정지선 침범 감지 등에서 사용하기 위한 별칭 함수
+
+    Args:
+        bbox1: 대상 bbox [x1, y1, x2, y2]
+        bbox2: 기준 bbox [x1, y1, x2, y2]
+
+    Returns:
+        ratio: bbox1 영역 대비 겹치는 비율
+    """
+    return compute_overlap_ratio(bbox1, bbox2)
 
 
 def compute_line_orientation(line: List[Tuple[float, float]]) -> float:
