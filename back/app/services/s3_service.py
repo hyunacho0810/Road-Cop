@@ -42,10 +42,10 @@ class S3Service:
                 's3',
                 aws_access_key_id=self.aws_access_key_id,
                 aws_secret_access_key=self.aws_secret_access_key,
-                region_name=self.aws_region
+                region_name=self.region
             )
 
-        logger.info(f"S3 Service initialized. Bucket: {self.bucket_name}, Region: {self.aws_region}")
+        logger.info(f"S3 Service initialized. Bucket: {self.bucket_name}, Region: {self.region}")
 
     # ---------------------------
     # 기본 presigned URL 생성기
