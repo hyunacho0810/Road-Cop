@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom"
 import { dev } from "@/lib/dev"
 import { useState, useEffect } from "react"
 import { formatCurrentDateTime } from "@/utils/format"
+import { logout } from "@/api/auth"
 
 export default function Header() {
   const navigate = useNavigate()
@@ -21,8 +22,7 @@ export default function Header() {
 
   // 로그아웃 클릭 핸들러
   const handleLogoutClick = () => {
-    // TODO: 로그아웃 로직 구현
-    dev.log("로그아웃")
+    logout()
   }
 
   // 1초마다 시간 업데이트

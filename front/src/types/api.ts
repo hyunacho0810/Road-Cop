@@ -6,8 +6,7 @@ import { z } from "zod"
 export const ApiResponseSchema = <T extends z.ZodTypeAny>(resultSchema: T) =>
   z.object({
     success: z.literal(true),
-    message: z.string(),
-    result: resultSchema
+    data: resultSchema
   })
 
 /**
@@ -16,8 +15,7 @@ export const ApiResponseSchema = <T extends z.ZodTypeAny>(resultSchema: T) =>
 export const ApiErrorResponseSchema = z.object({
   success: z.literal(false),
   error: z.object({
-    code: z.string(),
-    details: z.any().optional()
+    message: z.string()
   })
 })
 

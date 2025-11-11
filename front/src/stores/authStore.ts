@@ -14,7 +14,7 @@ interface AuthState {
 
   // Actions
   login: (accessToken: string, refreshToken: string, station: Station) => void
-  logout: () => void
+  logout: (redirectTo?: string) => void
   updateAccessToken: (accessToken: string) => void
 }
 
@@ -36,13 +36,17 @@ export const useAuthStore = create<AuthState>()(
         }),
 
       // logout action
-      logout: () =>
+      logout: (redirectTo) => {
         set({
           accessToken: null,
           refreshToken: null,
           station: null,
           isAuthenticated: false
-        }),
+        })
+        if (redirectTo) {
+          globalThis.location.href = redirectTo
+        }
+      },
 
       // update access token action
       updateAccessToken: (accessToken) => set({ accessToken })

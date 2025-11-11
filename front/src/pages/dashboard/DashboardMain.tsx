@@ -10,6 +10,8 @@ import CCTVSection from "@/components/common/CCTVSection"
 import { Separator } from "@/components/ui/separator"
 import { Button } from "@/components/ui/button"
 import { useNavigate } from "react-router-dom"
+import { useQuery } from "@tanstack/react-query"
+import { getDashboardData } from "@/api/dashboard"
 
 export default function DashboardMain() {
   const [isSideContentOpen, setIsSideContentOpen] = useState(true)
@@ -17,6 +19,11 @@ export default function DashboardMain() {
   const navigate = useNavigate()
   const violationEventListData = ViolationMockData.station
   const cctvListData = CCTVMockData
+
+  const { data: dashboardData } = useQuery({
+    queryKey: ["dashboard"],
+    queryFn: getDashboardData
+  })
 
   // CCTV 아이콘 클릭 핸들러
   const handleCctvIconClick = (cctvId: number) => {
