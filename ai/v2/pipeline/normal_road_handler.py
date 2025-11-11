@@ -6,13 +6,15 @@ Type 2: 동시 차로변경 (4초 이내 2대 이상 같은 차선으로)
 Type 3: 차선 물기 (차선 위 3초 이상 주행)
 Type 4: 2개 차로 연속변경 (3초 이내 2번 차선 변경)
 Type 5: 중앙선 침범 (노란색 이중선 침범, 차량의 1/3 이상)
+Type 6: 정지선 침범 (정지선 overlap 10% 이상, 중복 위반 가능)
 """
 from typing import List, Dict, Optional, Tuple
 from models.tracker import Track
 from pipeline.violation_types import ViolationType
 from utils.geometry import (
     compute_bbox_bottom_center,
-    point_to_line_distance
+    point_to_line_distance,
+    bbox_overlap_ratio
 )
 
 
@@ -46,7 +48,8 @@ class NormalRoadHandler:
                  lane_distance_threshold: float = 30.0,
                  straddle_time_threshold: float = 3.0,
                  lane_change_window: float = 3.0,
-                 simultaneous_window: float = 4.0):
+                 simultaneous_window: float = 4.0,
+                 stopline_overlap_threshold: float = 0.1):
         """
         Args:
             fps: 프레임 레이트
@@ -54,13 +57,15 @@ class NormalRoadHandler:
             straddle_time_threshold: 차선 물기 최소 시간 (초)
             lane_change_window: 2개 차로 연속변경 판단 윈도우 (초)
             simultaneous_window: 동시 차로변경 판단 윈도우 (초)
+            stopline_overlap_threshold: 정지선 침범 판단 overlap 비율
         """
         self.fps = fps
         self.lane_distance_threshold = lane_distance_threshold
         self.straddle_time_threshold = straddle_time_threshold
         self.lane_change_window = lane_change_window
         self.simultaneous_window = simultaneous_window
-        
+        self.stopline_overlap_threshold = stopline_overlap_threshold
+
         # 차량별 상태
         self.vehicle_states: Dict[int, Dict] = {}
         
@@ -76,19 +81,24 @@ class NormalRoadHandler:
     def process_frame(self,
                      tracks: List[Track],
                      lanes: List[LaneInfo],
-                     frame_idx: int) -> List[Dict]:
+                     frame_idx: int,
+                     stoplines: List[Dict] = None) -> List[Dict]:
         """
-        프레임 처리: 차선 위반 체크
-        
+        프레임 처리: 차선 위반 + 정지선 침범 체크
+
         Args:
             tracks: 활성 추적 리스트
             lanes: 검출된 차선 리스트
             frame_idx: 현재 프레임 인덱스
-        
+            stoplines: 검출된 정지선 리스트 (optional)
+
         Returns:
             violations: 위반 리스트
         """
         violations = []
+
+        if stoplines is None:
+            stoplines = []
         current_time = frame_idx / self.fps
         
         if len(lanes) == 0:
@@ -215,10 +225,14 @@ class NormalRoadHandler:
         # 4. 동시 차로변경 체크 (Type 2)
         simultaneous_violations = self._check_simultaneous_lane_change(frame_idx, tracks)
         violations.extend(simultaneous_violations)
-        
+
+        # 5. 정지선 침범 체크 (Type 6)
+        stopline_violations = self._check_stopline_violation(tracks, stoplines, frame_idx)
+        violations.extend(stopline_violations)
+
         # 오래된 이벤트 정리
         self._cleanup_old_events(current_time)
-        
+
         return violations
     
     def _find_closest_lane(self, 
@@ -488,18 +502,71 @@ class NormalRoadHandler:
         
         return violations
     
+    def _check_stopline_violation(self,
+                                  tracks: List[Track],
+                                  stoplines: List[Dict],
+                                  frame_idx: int) -> List[Dict]:
+        """
+        정지선 침범 체크 (Type 6)
+
+        Args:
+            tracks: 활성 추적 리스트
+            stoplines: 검출된 정지선 리스트
+            frame_idx: 현재 프레임
+
+        Returns:
+            violations: 위반 리스트
+        """
+        violations = []
+
+        if len(stoplines) == 0:
+            return violations
+
+        for track in tracks:
+            track_id = track.track_id
+            bbox = track.bbox
+
+            # 정지선과의 overlap 확인 (정지 여부 무관)
+            for stopline in stoplines:
+                stopline_bbox = stopline['bbox']
+                overlap = bbox_overlap_ratio(bbox, stopline_bbox)
+
+                if overlap >= self.stopline_overlap_threshold:
+                    # 정지선 침범!
+                    violation = {
+                        'track_id': track_id,
+                        'violation_type': ViolationType.STOP_LINE_VIOLATION,
+                        'frame_idx': frame_idx,
+                        'bbox': bbox,
+                        'confidence': 0.95,
+                        'metadata': {
+                            'stopline_bbox': stopline_bbox,
+                            'overlap_ratio': overlap
+                        }
+                    }
+                    violations.append(violation)
+
+                    print(f"🚨 정지선 침범 위반!")
+                    print(f"  - Track ID: {track_id}")
+                    print(f"  - Frame: {frame_idx}")
+                    print(f"  - Overlap: {overlap:.2%}")
+
+                    break  # 하나의 정지선만 체크 (같은 프레임에서)
+
+        return violations
+
     def _cleanup_old_events(self, current_time: float):
         """오래된 차선 변경 이벤트 정리"""
         self.lane_change_events = [
             e for e in self.lane_change_events
             if current_time - e['time'] <= self.simultaneous_window * 2
         ]
-    
+
     def reset(self):
         """상태 초기화"""
         self.vehicle_states.clear()
         self.lane_change_events.clear()
-    
+
     def get_status(self) -> Dict:
         """현재 상태 반환"""
         return {

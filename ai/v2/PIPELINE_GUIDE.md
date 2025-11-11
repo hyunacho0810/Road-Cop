@@ -63,8 +63,7 @@ S13P31A302/ai/v2/
 │   ├── main_pipeline.py            # 메인 파이프라인 (전체 통합)
 │   ├── scene_classifier.py         # 씬 분류 (교차로 vs 일반도로)
 │   ├── intersection_handler.py     # 교차로 핸들러 (Type 7)
-│   ├── normal_road_handler.py      # 일반도로 핸들러 (Type 1~5)
-│   ├── stopline_handler.py         # 정지선 핸들러 (Type 6)
+│   ├── normal_road_handler.py      # 일반도로 핸들러 (Type 1~6)
 │   ├── violation_types.py          # 위반 타입 정의 & 추적
 │   ├── frame_buffer.py             # 프레임 버퍼 (위반 전후 저장)
 │   └── output_generator.py         # 산출물 생성 (이미지/영상/JSON)
@@ -78,9 +77,11 @@ S13P31A302/ai/v2/
 │   ├── pipeline_config.yaml        # 파이프라인 설정
 │   └── violation_rules.yaml        # 위반 규칙 설정
 │
-└── 📂 scripts/                     # 실행 스크립트
-    ├── test_pipeline.py            # 파이프라인 테스트
-    └── run_simple.py               # 간단 실행 스크립트
+├── 📂 scripts/                     # 실행 스크립트
+│   ├── test_pipeline.py            # 파이프라인 테스트
+│   └── run_simple.py               # 간단 실행 스크립트
+│
+└── 📄 VIOLATION_LOGIC.md           # 위반 판단 로직 상세 가이드 ⭐
 ```
 
 ---
@@ -116,7 +117,7 @@ vehicles, crosswalks, stoplines = yolo.detect(frame)
 3. 씬 분류 (교차로 vs 일반도로)
 4. 위반 감지
    - 교차로 → `intersection_handler` (Type 7)
-   - 일반도로 → `normal_road_handler` (Type 1~5) + `stopline_handler` (Type 6)
+   - 일반도로 → `normal_road_handler` (Type 1~6)
 5. 위반 추적 & 중복 제거
 6. 산출물 생성
 
@@ -143,7 +144,7 @@ vehicles, crosswalks, stoplines = yolo.detect(frame)
 ---
 
 ### 5️⃣ **pipeline/normal_road_handler.py**
-**역할**: 일반도로 위반 감지 (Type 1~5)
+**역할**: 일반도로 위반 감지 (Type 1~6)
 
 **Type 1**: 실선구간 차선변경
 - 차량이 실선을 넘어 차선 변경
@@ -160,18 +161,13 @@ vehicles, crosswalks, stoplines = yolo.detect(frame)
 **Type 5**: 중앙선 침범
 - 노란 이중선 침범, 차량의 1/3 이상
 
----
-
-### 6️⃣ **pipeline/stopline_handler.py**
-**역할**: 정지선 침범 감지 (Type 6)
-
-**감지 조건**:
+**Type 6**: 정지선 침범
 - 차량이 정지 중 (속도 < 5px/s)
 - 정지선과 overlap_ratio ≥ 10%
 
 ---
 
-### 7️⃣ **pipeline/violation_types.py**
+### 6️⃣ **pipeline/violation_types.py**
 **역할**: 위반 타입 정의 및 상태 관리
 
 **주요 클래스**:
@@ -183,7 +179,7 @@ vehicles, crosswalks, stoplines = yolo.detect(frame)
 
 ---
 
-### 8️⃣ **pipeline/output_generator.py**
+### 7️⃣ **pipeline/output_generator.py**
 **역할**: 위반 산출물 생성
 
 **생성 파일**:
@@ -264,8 +260,7 @@ if scene_type == "intersection":
 
 # 일반도로 모드
 else:
-    viols = normal_road_handler.process_frame(tracks, lanes, frame_idx)
-    stopline_viols = stopline_handler.process_frame(tracks, stoplines, frame_idx)
+    viols = normal_road_handler.process_frame(tracks, lanes, frame_idx, stoplines)
 ```
 
 ### **Handlers → Violation Tracker**
@@ -279,6 +274,19 @@ for viol in violations:
         bbox=viol['bbox']
     )
 ```
+
+---
+
+## 📚 상세 문서
+
+### 🔍 **위반 판단 로직 상세 가이드**
+각 위반 타입별 상세한 판단 로직, 알고리즘, 파라미터는 **[VIOLATION_LOGIC.md](VIOLATION_LOGIC.md)**를 참고하세요.
+
+**포함 내용**:
+- Type 1~7 각각의 상세 판단 조건
+- 핵심 알고리즘 (차선 변경 감지, 상태 추적 등)
+- 주요 유틸리티 함수 설명
+- 파라미터 요약표
 
 ---
 
@@ -312,4 +320,4 @@ for viol in violations:
 ---
 
 **작성 일시**: 2025-11-11
-**버전**: 1.0
+**버전**: 2.0

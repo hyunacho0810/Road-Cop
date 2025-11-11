@@ -19,7 +19,6 @@ from tqdm import tqdm
 from models import YOLODetector, LaneDetector, SimpleTracker
 from pipeline.scene_classifier import SceneClassifier
 from pipeline.intersection_handler import IntersectionHandler
-from pipeline.stopline_handler import StoplineHandler  # ⭐ NEW
 from pipeline.normal_road_handler import NormalRoadHandler, LaneInfo
 from pipeline.violation_types import ViolationTracker, ViolationType
 from pipeline.frame_buffer import FrameBuffer, FutureFrameCollector
@@ -83,23 +82,17 @@ class RoadCopPipeline:
         print("\n[5/8] 위반 핸들러 초기화...")
         self.intersection_handler = IntersectionHandler(
             fps=self.fps,
-            dwell_time_threshold=8.0,
+            dwell_time_threshold=5.0,
             overlap_ratio_threshold=0.3
         )
-        
-        # ⭐ NEW: 정지선 핸들러
-        self.stopline_handler = StoplineHandler(
-            fps=self.fps,
-            overlap_threshold=0.1,
-            stopped_speed_threshold=5.0
-        )
-        
+
         self.normal_road_handler = NormalRoadHandler(
             fps=self.fps,
             lane_distance_threshold=30.0,
             straddle_time_threshold=3.0,
             lane_change_window=3.0,
-            simultaneous_window=4.0
+            simultaneous_window=4.0,
+            stopline_overlap_threshold=0.1
         )
         
         # 6. 위반 추적기
@@ -199,17 +192,11 @@ class RoadCopPipeline:
 
             result['lanes'] = [{'lane_id': l.lane_id, 'points': l.points} for l in lanes]
 
-            # Type 1~5: 차선 위반
+            # Type 1~6: 차선 위반 + 정지선 침범
             viols = self.normal_road_handler.process_frame(
-                tracks, lanes, self.frame_idx
+                tracks, lanes, self.frame_idx, stoplines
             )
             violations.extend(viols)
-
-            # Type 6: 정지선 침범
-            stopline_viols = self.stopline_handler.process_frame(
-                tracks, stoplines, self.frame_idx
-            )
-            violations.extend(stopline_viols)
         
         # 위반 처리 (신뢰도 필터링)
         filtered_violations = []

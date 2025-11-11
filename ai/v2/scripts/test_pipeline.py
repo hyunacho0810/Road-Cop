@@ -59,10 +59,13 @@ def test_pipeline_with_images(
         print("\nViolations by type:")
         for vtype, count in violations_by_type.items():
             type_name = {
-                3: "Type 3 - Solid line violation",
-                4: "Type 4 - Lane change prohibition",
-                5: "Type 5 - Simultaneous 2-lane change",
-                8: "Type 8 - Tailgating"
+                1: "Type 1 - Solid line crossing",
+                2: "Type 2 - Simultaneous lane change",
+                3: "Type 3 - Lane straddling",
+                4: "Type 4 - Double lane change",
+                5: "Type 5 - Center line violation",
+                6: "Type 6 - Stop line violation",
+                7: "Type 7 - Tailgating"
             }.get(vtype, f"Type {vtype}")
             print(f"  {type_name}: {count} cases")
 
