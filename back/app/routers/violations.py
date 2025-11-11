@@ -6,20 +6,14 @@ from fastapi import (
 from fastapi.security import APIKeyHeader
 
 from sqlalchemy.orm import Session, joinedload
-import os
 import math
-from dotenv import load_dotenv
-import boto3
 from botocore.exceptions import ClientError
 
 from datetime import datetime, timedelta, timezone
-from sqlalchemy import func
 from app.utils.auth_utils import CurrentStation, get_current_station
 from app.utils.ws_manager import ws_manager
 from app.utils.timebox import today_range
-from typing import Optional
 
-load_dotenv()
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
