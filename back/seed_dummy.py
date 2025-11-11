@@ -47,7 +47,7 @@ with engine.begin() as conn:
     conn.execute(text('TRUNCATE TABLE violation_type RESTART IDENTITY CASCADE;'))
     conn.execute(text('TRUNCATE TABLE violation_event RESTART IDENTITY CASCADE;'))
     conn.execute(text('TRUNCATE TABLE cctv RESTART IDENTITY CASCADE;'))
-    conn.execute(text('TRUNCATE TABLE police_station RESTART IDENTITY CASCADE;'))
+    # conn.execute(text('TRUNCATE TABLE police_station RESTART IDENTITY CASCADE;'))
     print("✅ 기존 데이터 삭제 완료!")
 
     now = datetime.now(timezone.utc)
@@ -194,7 +194,7 @@ with engine.begin() as conn:
     # 이벤트 메타(어떤 위반/어느 CCTV/어떤 차량/감지시각)
     detected_now = datetime.now(timezone.utc)
     ev_defs = [
-        # tag,     code,            cctv_id, plate,   detected_at offset (days)
+        # tag,     code,  cctv_id, plate,   detected_at offset (days)
         ("E1", "SOLID_LINE_CHANGE", 10818, "12가3456", detected_now - timedelta(days=2)),
         ("E2", "LANE_CROSSING", 10818, "34나5678", detected_now - timedelta(days=1)),
         ("E3", "LANE_CROSSING", 11095, "56다7890", detected_now - timedelta(days=0)),
@@ -210,7 +210,7 @@ with engine.begin() as conn:
                 cctv_fk=cctv_id,
                 license_plate=plate,
                 detected_at=detected_at,
-                status="pending",  # notice 생성되면 succeed로 업데이트
+                status="SUCCEED",  # default PENDING > notice 생성되면 SUCCEED로 업데이트
                 expiration_date=(detected_now + timedelta(days=60)).date(),
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -227,28 +227,28 @@ with engine.begin() as conn:
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "VIDEO",
-            "file_path_s3": "2025/11/04/violation_{tag}_video.mp4",
+            "file_path_s3": "2025/11/11/violation_{tag}_video.mp4",
             "file_size": 1_048_576,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "SCENE_IMG",
-            "file_path_s3": "2025/11/04/violation_{tag}_scene.jpg",
+            "file_path_s3": "2025/11/11/violation_{tag}_scene.jpg",
             "file_size": 102_400,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "PLATE_IMG",
-            "file_path_s3": "2025/11/04/violation_{tag}_plate.jpg",
+            "file_path_s3": "2025/11/11/violation_{tag}_plate.jpg",
             "file_size": 51_200,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "CAR_IMG",
-            "file_path_s3": "2025/11/04/violation_{tag}_car.jpg",
+            "file_path_s3": "2025/11/11/violation_{tag}_car.jpg",
             "file_size": 3_600,
             "created_at": func.now(),
         })
@@ -257,14 +257,17 @@ with engine.begin() as conn:
     # ----------------------------------------
     # 7) notice 생성(E1,E2,E4) + VideoQR 생성
     # ----------------------------------------
+    detected_date = detected_now.strftime('%Y%m%d')
     notice_plan = [
-        ("E1", "NT-2025-000001"),
-        ("E2", "NT-2025-000002"),
-        ("E4", "NT-2025-000003"),
+        ("E1", f"RN-{detected_date}-1-000001"),
+        ("E2", f"RN-{detected_date}-3-000001"),
+        ("E3", f"RN-{detected_date}-3-000002"),
+        ("E4", f"RN-{detected_date}-4-000001"),
+        ("E5", f"RN-{detected_date}-5-000001"),
     ]
 
     succeed_event_ids = []
-    notice_to_qr_data = {}  # Notice ID → QR 데이터
+    notice_to_qr_data = {}  # Notice ID → QR 데이터LANE_CROSSING
 
     for tag, notice_no in notice_plan:
         ev_id = tag_to_event_id[tag]
@@ -289,14 +292,19 @@ with engine.begin() as conn:
             continue
 
         plate = row.license_plate
-
+        station_fk = conn.execute(
+            select(cctv.c.station_fk)
+            .where(violation_event.c.id == ev_id)
+            .join(cctv, violation_event.c.cctv_fk == cctv.c.id)
+            .limit(1)
+        ).scalar_one_or_none()
         # QR 토큰 생성
         qr_data = generate_qr_token(expires_days=60)
 
         # Notice 생성
         res = conn.execute(
             insert(notice).values(
-                station_fk=station_id,
+                station_fk=station_fk,
                 violation_fk=ev_id,
                 car_fk=plate,
                 notice_number=notice_no,

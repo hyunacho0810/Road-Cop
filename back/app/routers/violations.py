@@ -3,7 +3,6 @@ from fastapi import (
     APIRouter, HTTPException, Header, Depends, Query, Path,
     Security, HTTPException, status
 )
-from fastapi.security import APIKeyHeader
 
 from sqlalchemy.orm import Session, joinedload
 import math
@@ -19,6 +18,7 @@ from app.utils.timebox import today_range
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
 from app.utils.auth_utils import verify_cctv_token
+from app.utils.violation_utils import verify_device_token, generate_notice_number, device_token_header
 from app.schemas.violation import (
     CreateViolationRequest,
     CreateViolationResponse,
@@ -42,18 +42,6 @@ from app.services.s3_service import S3Service
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
 
 s3_service = S3Service()
-
-device_token_header = APIKeyHeader(name="X-Device-Token", auto_error=False)
-
-def verify_device_token(x_device_token: str = Security(device_token_header)):
-    if not x_device_token:
-      raise HTTPException(
-          status_code=status.HTTP_403_FORBIDDEN,
-          detail="Could not validate device token"
-      )
-    # Perform token validation logic here
-    payload = verify_cctv_token(x_device_token)
-    return payload
 
 
 @router.post(
@@ -123,13 +111,13 @@ async def create_violation_event(
     if duplicate:
         raise HTTPException(409, "중복된 이벤트입니다.")
 
-    # 8. 위반 이벤트 생성 (status: 'uploading')
+    # 8. 위반 이벤트 생성 (status: 'PENDING')
     violation_event = ViolationEvent(
         cctv_fk=request.cctv_id,
         type_fk=violation_type.id,
         license_plate=request.license_plate,
         detected_at=detected_time,
-        status='uploading',
+        status='PENDING',
         expiration_date=detected_time + timedelta(days=60),
         created_at=datetime.now(timezone.utc)
     )
@@ -205,20 +193,7 @@ async def create_violation_event(
     db.add_all(media_files)
     db.commit()
 
-    # 12. 통고서(Notice) 생성
-    notice = Notice(
-        violation_fk=violation_id,
-        station_fk=cctv.station_fk,
-        car_fk=violation_event.license_plate,
-        notice_number=None,
-        due_date=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
-        created_at=now_utc,
-        expires_at=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
-    )
-    db.add(notice)
-    db.flush()  # 여기서 notice.id가 채워짐
-
-    # 13. WebSocket 실시간 알림 ====================
+    # 12. WebSocket 실시간 알림 ====================
     start_utc, end_utc = today_range()
     station_by_type_stmt = (
                 select(
@@ -293,12 +268,12 @@ async def create_violation_event(
         payload=payload,
     )
 
-    # 14. 응답 (스키마 사용)
+    # 13. 응답 (스키마 사용)
     return CreateViolationResponse(
         success=True,
         data=CreateViolationData(
             violation_id=violation_id,
-            status="uploading",
+            status="PENDING",
             expires_at=(now_utc + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
             uploads=UploadUrls(
                 video=UploadUrlInfo(
@@ -348,38 +323,77 @@ async def complete_upload(
         payload: dict = Depends(verify_device_token),
         db: Session = Depends(get_db)
 ):
+    # 1. 이벤트 조회 + 기본 검증
     event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
     if not event:
         raise HTTPException(404, "이벤트를 찾을 수 없습니다.")
+
     if event.cctv_fk != payload["cctv_id"]:
         raise HTTPException(403, "해당 이벤트에 대한 권한이 없습니다.")
-    if event.status != 'uploading':
+
+    if event.status != "uploading":
         raise HTTPException(400, "업로드 중인 이벤트가 아닙니다.")
 
+    # 2. 미디어 파일 조회 및 S3 존재 여부 체크
     media_files = db.query(MediaFile).filter(MediaFile.violation_fk == violationId).all()
 
+    # 필요하다면 이 정도 검증은 하는 게 좋음 (안 하고 싶으면 if 블록은 생략해도 되고)
+    # if not media_files:
+    #     raise HTTPException(400, "등록된 미디어 파일이 없습니다.")
+
     for media in media_files:
-        bucket = media.file_path_s3.split('/')[2]
-        key = '/'.join(media.file_path_s3.split('/')[3:])
         try:
-            s3_service.head_object(Bucket=bucket, Key=key)
+            # file_path_s3를 그대로 key로 쓰는 구조인 것 같아서 이렇게 호출한 건 괜찮아보임
+            s3_service.check_file_exists(s3_key=media.file_path_s3)
         except ClientError:
-            # 굳이 실패로 돌리지 말고 힌트만 기록하고 200으로 응답해도 됨
+            # TODO: 실제 서비스라면 log 남기고 400으로 막는 게 더 안전할 수도 있음
             pass
 
-    # S3 이벤트 핸들러(Lambda)가 파일 업로드 완료 시 status를 pending으로 변경함
-    event.status = 'pending'
-    event.upload_ack_at = datetime.now(timezone.utc)
-    event.updated_at = datetime.now(timezone.utc)
+    # 3. CCTV 정보 조회 (Notice에 station_fk 채우기 위함)
+    cctv = db.query(CCTV).filter(CCTV.id == event.cctv_fk).first()
+    if not cctv:
+        # 데이터 정합성 문제라 거의 안 나와야 하는 케이스지만, 방어적으로 처리
+        raise HTTPException(500, "CCTV 정보를 찾을 수 없습니다.")
+
+    # 4. 이벤트 상태 업데이트 + Notice 생성 (한 트랜잭션)
+    now_utc = datetime.now(timezone.utc)
+
+    # 상태 업데이트 (created_at은 건들지 않음)
+    event.status = "SUCCEED"
+    event.updated_at = now_utc  # onupdate=func.now() 있어서 commit 시 DB가 찍어주긴 하지만, 명시적으로 넣어도 무방
+
+    # notice_number 생성
+    notice_number = generate_notice_number(
+        violation_type=event.type_fk,
+        now=now_utc,
+        db=db
+    )
+
+    # Notice 생성
+    notice = Notice(
+        violation_fk=event.id,
+        station_fk=cctv.station_fk,
+        car_fk=event.license_plate,    # CarInfo.id = 차량번호 라는 전제 하에 OK
+        notice_number=notice_number,
+        due_date=now_utc + timedelta(days=30),
+        created_at=now_utc,
+        expires_at=now_utc + timedelta(days=30),
+    )
+    db.add(notice)
+
+    # 5. 한 번에 커밋
     db.commit()
+    db.refresh(event)
+    db.refresh(notice)
 
     return CompleteUploadResponse(
         success=True,
         data=CompleteUploadData(
-            violation_id=violationId,
-            status='pending'  # ← 변경됨
+            violation_id=event.id,
+            status=event.status,
         )
     )
+
 
 @router.get(
     "/",
@@ -459,7 +473,8 @@ def get_cctv_violations(
             violation_code=result.code,
             car_number=result.license_plate,
             violation_name=result.violation_name,
-            detected_at=result.detected_at
+            detected_at=result.detected_at,
+            status=result.status,
         ) for result in results
     ]
 
@@ -493,21 +508,23 @@ async def search_violations(
     Query Parameters:
     - noticeNumber: 고지서 번호 (예: NT-2025-000001)
     """
-    # Notice 조회 (violation_event, media_file, video_qr 조인)
+    # Notice 조회
     notice = db.query(Notice).options(
         joinedload(Notice.violation_event).joinedload(ViolationEvent.violation_type),
         joinedload(Notice.violation_event).joinedload(ViolationEvent.media_file),
-        joinedload(Notice.video_qr)
+        joinedload(Notice.video_qr),
+        joinedload(Notice.car_info),
     ).filter(Notice.notice_number == noticeNumber).first()
 
     if not notice:
         raise HTTPException(404, "해당 고지서를 찾을 수 없습니다.")
 
     violation = notice.violation_event
+    car_info = notice.car_info
 
     # 미디어 파일 URL 구성
     media_files = {}
-    for mf in violation.media_file:  # mf: MediaFile ORM 객체
+    for mf in violation.media_file:
         media_files[mf.file_type] = mf.file_path_s3
 
     return SearchViolationResponse(
@@ -522,7 +539,13 @@ async def search_violations(
             detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
             due_date=notice.due_date.isoformat() if notice.due_date else None,
             status=violation.status,
-            media_files=media_files
+            media_files=media_files,
+
+            # ✅ 추가 필드들
+            name=car_info.name if car_info else None,
+            address=car_info.address if car_info else None,
+            phone_number=car_info.phone_number if car_info else None,
+            law=violation.violation_type.law,
         )
     )
 
@@ -573,10 +596,11 @@ def get_violation_details(
     for result in results:
         media_file = result[2]
         if media_file and media_file.file_type and media_file.file_path_s3:
+            if media_file.file_type == "VIDEO":
+                continue
             media_paths[media_file.file_type] = media_file.file_path_s3
 
     # Generate presigned URLs for media files
-    s3_service = S3Service()
     media = s3_service.get_presigned_urls_for_violation(media_paths)
 
     # 결과 변환
