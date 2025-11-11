@@ -18,7 +18,6 @@ class PoliceStation(Base):
     station_name = Column(String(100), nullable=False, comment="경찰서 이름")
     allowed_ip_range = Column(String(100), comment="로그인 허용 IP 주소 범위. 아무것도 입력하지 않으면(NULL) 모든 IP 허용")
     address = Column(String(255), comment="경찰서 실제 주소")
-    boundary_polygon = Column(JSON, comment="경찰서의 관할구역 경계")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
     updated_at = Column(TIMESTAMP, nullable=False, onupdate=func.now(), server_default=func.now())
 
@@ -30,11 +29,9 @@ class CCTV(Base):
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
     station_fk = Column(Integer, ForeignKey("police_station.id"), comment="이 CCTV의 관할 경찰서 FK")
     cctv_name = Column(String(100), nullable=False, comment="CCTV 이름")
-    external_kind = Column(String(20), nullable=False, comment="외부제공 기관")
-    external_key = Column(String(20), nullable=False, comment="외부제공 CCTV ID")
+    external_url = Column(Text, comment="CCTV 실시간 영상 접근 주소")
     x_coord = Column(Numeric(12, 8), nullable=False, comment="X좌표")
     y_coord = Column(Numeric(12, 8), nullable=False, comment="Y좌표")
-    address = Column(String(255), comment="CCTV 실제 주소")
 
     # 엣지 디바이스 통신 인증용
     device_token = Column(String(500), comment="현재 활성화된 JWT 토큰")
@@ -124,7 +121,7 @@ class Notice(Base):
     violation_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
     station_fk = Column(Integer, ForeignKey("police_station.id"), comment="경찰서 FK")
     car_fk = Column(String(20), ForeignKey("car_info.id"), comment="차량번호 FK")
-    notice_number = Column(String(50), nullable=False, comment="고지서 번호")
+    notice_number = Column(String(50), nullable=False, unique=True, comment="고지서 번호")
     due_date = Column(TIMESTAMP, nullable=False, comment="과태료 납부 기한")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
     expires_at = Column(TIMESTAMP, nullable=False, comment="이의제기 기한")

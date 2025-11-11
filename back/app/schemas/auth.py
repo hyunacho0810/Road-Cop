@@ -1,8 +1,9 @@
 """
 인증 API 스키마 (Pydantic models)
 """
+from datetime import datetime
 from typing import Optional
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import Field, ConfigDict
 from app.schemas.base_schema import BaseSchema, ErrorDetail, ErrorResponse
 
 class LoginRequest(BaseSchema):
@@ -14,7 +15,7 @@ class LoginRequest(BaseSchema):
         json_schema_extra = {
             "example": {
                 "stationCode": "RC-1810357-12345",
-                "password": "gangnam"
+                "password": "RC-1810357-12345"
             }
         }
     )
@@ -25,7 +26,6 @@ class StationInfo(BaseSchema):
     station_code: str
     station_name: str
     address: str
-    boundary: Optional[dict] = None
 
 
 class LoginData(BaseSchema):
@@ -56,18 +56,6 @@ class LoginResponse(BaseSchema):
                         "stationCode": "RC-1810357-12345",
                         "stationName": "강남경찰서",
                         "address": "서울특별시 강남구 테헤란로 114",
-                        "boundary": {
-                            "type": "Polygon",
-                            "coordinates": [
-                                [
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979],
-                                    [127.0276, 37.4979]
-                                ]
-                            ]
-                        }
                     }
                 }
             }
@@ -94,3 +82,27 @@ class LogoutResponse(BaseSchema):
             }
         }
     )
+
+class RefreshTokenData(BaseSchema):
+    access_token: str
+    token_type: str
+    expires_at: datetime = Field(..., description="업로드 만료 시각 (ISO 8601)")
+
+class RefreshTokenResponse(BaseSchema):
+    """리프레시 토큰 응답"""
+    success: bool = True
+    data:RefreshTokenData
+
+    model_config = ConfigDict(
+        json_schema_extra = {
+            "example": {
+                "success": True,
+                "data": {
+                    "accessToken": "eyJhbGciOiJIU...",
+                    "tokenType": "Bearer",
+                    "expiresAt": "2025-10-31T11:30:00Z",
+                }
+            }
+        }
+    )
+
