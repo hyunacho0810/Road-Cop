@@ -1,19 +1,16 @@
+import { StationInfo } from "@/types/schema"
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
-interface Station {
-  stationName: string
-  address?: string | null
-}
 
 interface AuthState {
   accessToken: string | null
   refreshToken: string | null
-  station: Station | null
+  station: StationInfo | null
   isAuthenticated: boolean
 
   // Actions
-  login: (accessToken: string, refreshToken: string, station: Station) => void
+  login: (accessToken: string, refreshToken: string, station: StationInfo) => void
   logout: (redirectTo?: string) => void
   updateAccessToken: (accessToken: string) => void
 }

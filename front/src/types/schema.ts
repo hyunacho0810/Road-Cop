@@ -11,36 +11,43 @@ export const PoliceStationSchema = z.object({
   stationName: z.string(), // 경찰서 이름
   allowedIpRange: z.string().nullable(), // 로그인 허용 IP 주소 범위
   address: z.string().nullable(), // 경찰서 실제 주소
-  boundaryPolygon: z.any().nullable(), // 경찰서의 관할구역 경계 (JSON)
   createdAt: z.string(), // ISO 8601 timestamp
   updatedAt: z.string() // ISO 8601 timestamp
 })
 
-export type PoliceStation = z.infer<typeof PoliceStationSchema>
-
-/**
- * CCTV 정보 스키마
- */
-export const CCTVSchema = z.object({
-  id: z.number(),
-  stationFk: z.number().nullable(), // 이 CCTV의 관할 경찰서 FK
-  cctvName: z.string(), // CCTV 이름
-  externalKind: z.string(), // 외부제공 기관
-  externalKey: z.string(), // 외부제공 CCTV ID
-  xCoord: z.number(), // X좌표
-  yCoord: z.number(), // Y좌표
-  address: z.string().nullable(), // CCTV 실제 주소
-  deviceToken: z.string().nullable(), // 엣지 디바이스 통신 인증용 JWT 토큰
-  tokenIssuedAt: z.string().nullable(), // 토큰 발급 시각
-  lastHeartbeat: z.string().nullable(), // 마지막 통신 시각
-  isActive: z.boolean() // 디바이스 활성화 상태
+export const StationInfo = z.object({
+  stationId: z.number(),
+  stationName: z.string(),
+  address: z.string()
 })
 
-export type CCTV = z.infer<typeof CCTVSchema>
+export type StationInfo = z.infer<typeof StationInfo>
+export type PoliceStation = z.infer<typeof PoliceStationSchema>
 
 /**
  * 비정상주행 타입 정보 스키마
  */
+
+export const ViolationTypeCode = z.object({
+  typeCode: z.string(),
+  typeName: z.string(),
+  count: z.number()
+})
+
+export const ViolationType = z.object({
+  id: z.number(),
+  code: z.string(),
+  name: z.string(),
+  description: z.string(),
+  law: z.string().nullable(),
+  fineAmount: z.number()
+})
+
+export const TotalViolationType = z.object({
+  todayTotal: z.number(),
+  todayByType: z.array(ViolationTypeCode)
+})
+
 export const ViolationTypeSchema = z.object({
   id: z.number(),
   code: z.string(), // 비정상주행 코드 (NO_TURN_SIGNAL, SOLID_LINE_CHANGE, etc.)
@@ -51,31 +58,34 @@ export const ViolationTypeSchema = z.object({
   createdAt: z.string() // ISO 8601 timestamp
 })
 
-export type ViolationType = z.infer<typeof ViolationTypeSchema>
+export type ViolationTypeCode = z.infer<typeof ViolationTypeCode>
+export type ViolationType = z.infer<typeof ViolationType>
+export type TotalViolationType = z.infer<typeof TotalViolationType>
+export type ViolationTypeSchema = z.infer<typeof ViolationTypeSchema>
 
 /**
  * 비정상주행 코드 enum
  */
 export const ViolationCode = z.enum([
-  "NO_TURN_SIGNAL", // 방향지시등 불이행
   "SOLID_LINE_CHANGE", // 실선구간 차선변경
   "SIMULTANEOUS_LANE_CHANGE", // 동시 차로변경
   "LANE_CROSSING", // 차선 물기
   "DOUBLE_LANE_CHANGE", // 2개 차로 연속 변경
-  "CONGESTED_LANE_CHANGE", // 정체구간 차선변경
-  "UNSAFE_DISTANCE_CHANGE" // 안전거리 미확보 차선변경
+  "CENTER_LINE", // 중앙선 침범
+  "STOP_LINE", // 정지선 침범
+  "TAILGATING", // 꼬리물기
 ])
 
 export type ViolationCodeType = z.infer<typeof ViolationCode>
 
 export const ViolationCodeList = {
-  NO_TURN_SIGNAL: "방향지시등 불이행",
   SOLID_LINE_CHANGE: "실선구간 차선변경",
   SIMULTANEOUS_LANE_CHANGE: "동시 차로변경",
   LANE_CROSSING: "차선 물기",
   DOUBLE_LANE_CHANGE: "2개 차로 연속 변경",
-  CONGESTED_LANE_CHANGE: "정체구간 차선변경",
-  UNSAFE_DISTANCE_CHANGE: "안전거리 미확보 차선변경"
+  CENTER_LINE:"중앙선 침범",
+  STOP_LINE:"정지선 침범",
+  TAILGATING:"꼬리물기"
 } satisfies Record<ViolationCodeType, string>
 
 /**
@@ -89,6 +99,33 @@ export const ViolationEventStatus = z.enum([
 ])
 
 export type ViolationEventStatusType = z.infer<typeof ViolationEventStatus>
+
+/**
+ * CCTV 정보 스키마
+ */
+export const CCTVSchema = z.object({
+  id: z.number(),
+  stationFk: z.number().nullable(), // 이 CCTV의 관할 경찰서 FK
+  cctvName: z.string(), // CCTV 이름
+  xCoord: z.number(), // X좌표
+  yCoord: z.number(), // Y좌표
+  externalUrl: z.string(), // 외부제공 CCTV URL
+  deviceToken: z.string(), // 현재 활성화된 JWT 토큰
+  tokenIssuedAt: z.string(), // 토큰 발급 시각
+  lastHeartbeat: z.string(), // 마지막 통신 시각
+  isActive: z.boolean() // 디바이스 활성화 상태
+})
+
+export const CCTVInfo = z.object({
+  id: z.number(),
+  stationFk: z.number().nullable(), // 이 CCTV의 관할 경찰서 FK
+  name: z.string(), // CCTV 이름
+  xCoord: z.number(), // X좌표
+  yCoord: z.number(), // Y좌표
+  externalUrl: z.string(), // 외부제공 CCTV URL
+  total: z.number(), // 총 비정상주행 이벤트 수
+  byType: z.array(ViolationType) // 비정상주행 타입 리스트
+})
 
 /**
  * CCTV가 감지한 비정상주행 이벤트 스키마
@@ -105,18 +142,9 @@ export const ViolationEventSchema = z.object({
   updatedAt: z.string() // ISO 8601 timestamp
 })
 
-export type ViolationEvent = z.infer<typeof ViolationEventSchema>
 
-/**
- * 관계 데이터를 포함한 비정상주행 이벤트 스키마
- */
-export const ViolationEventWithRelationsSchema = ViolationEventSchema.extend({
-  violationType: ViolationTypeSchema.optional(),
-  cctv: CCTVSchema.optional(),
-  mediaFiles: z.array(z.lazy(() => MediaFileSchema)).optional()
-})
+export type ViolationEventSchema = z.infer<typeof ViolationEventSchema>
 
-export type ViolationEventWithRelations = z.infer<typeof ViolationEventWithRelationsSchema>
 
 /**
  * 파일 타입 enum
@@ -198,4 +226,3 @@ export const NoticeWithRelationsSchema = NoticeSchema.extend({
 })
 
 export type NoticeWithRelations = z.infer<typeof NoticeWithRelationsSchema>
- 

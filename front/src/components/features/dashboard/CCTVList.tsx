@@ -1,26 +1,16 @@
-import { getDashboardData } from "@/api/dashboard"
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import Typography from "@/components/ui/typography"
-import { dev } from "@/lib/dev"
-import { CCTVListDataProps } from "@/mocks/data/CCTV"
-import { useQuery } from "@tanstack/react-query"
 import { VideoIcon } from "lucide-react"
-import { useEffect } from "react"
 import { Fragment } from "react/jsx-runtime"
+import { CCTVInfo } from "@/types/dto"
 
-interface CCTVListProps extends CCTVListDataProps {
+interface CCTVListProps {
+  cctvList: CCTVInfo[]
   onCctvClick?: (cctvId: number) => void
 }
 
 export default function CCTVList({ cctvList, onCctvClick }: Readonly<CCTVListProps>) {
-  const { data: dashboardData } = useQuery({
-    queryKey: ["dashboard"],
-    queryFn: getDashboardData
-  })
-
-
-
   return (
     <>
       <Separator />
@@ -35,13 +25,13 @@ export default function CCTVList({ cctvList, onCctvClick }: Readonly<CCTVListPro
           <div className="my-2">
             {cctvList.map((item) => (
               <Fragment key={item.id}>
-                <button
-                  className="flex items-center justify-between w-full cursor-pointer hover:bg-gray-100 rounded p-2"
+                <button 
+                  className="flex items-center justify-between w-full cursor-pointer hover:bg-gray-100 rounded p-2" 
                   onClick={() => {
                     onCctvClick?.(item.id)
                   }}
                 >
-                  <Typography type="small">{item.cctvName}</Typography>
+                  <Typography type="small">{item.name}</Typography>
                   <VideoIcon className="w-5 h-5 text-default-black opacity-80" />
                 </button>
                 <Separator />
