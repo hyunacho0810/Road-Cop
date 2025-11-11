@@ -1,10 +1,10 @@
 """
-교차로 핸들러: 꼬리물기 위반 탐지 (Type 8)
+교차로 핸들러: 꼬리물기 위반 탐지 (Type 7)
 
 조건:
 1. 교차로 (횡단보도 4개 클러스터링)
 2. 횡단보도 4개 영역 내부에서
-3. 8초 이상 체류 (속도 무관)
+3. 5초 이상 체류 (속도 무관)
 """
 import numpy as np
 from typing import List, Dict, Optional

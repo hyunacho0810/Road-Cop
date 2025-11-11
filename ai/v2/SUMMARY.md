@@ -66,8 +66,8 @@ v2/
 ├── pipeline/
 │   ├── main_pipeline.py        # 메인 파이프라인 (전체 조율)
 │   ├── scene_classifier.py     # 씬 분류 (교차로/일반도로)
-│   ├── normal_road_handler.py  # Type 2, 3, 4, 5 처리
-│   ├── intersection_handler.py # Type 8 처리
+│   ├── normal_road_handler.py  # Type 1~6 처리
+│   ├── intersection_handler.py # Type 7 처리
 │   ├── violation_types.py      # 위반 타입 정의 및 추적
 │   ├── frame_buffer.py         # 프레임 버퍼 (앞뒤 5초)
 │   └── output_generator.py     # 산출물 생성 (블러 처리 포함)
