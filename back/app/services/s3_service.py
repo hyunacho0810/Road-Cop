@@ -9,9 +9,11 @@ from typing import Dict, Optional
 
 import boto3
 from botocore.exceptions import ClientError
+import logging
 from dotenv import load_dotenv
 
 load_dotenv()
+logger = logging.getLogger(__name__)
 
 
 class S3Service:
@@ -29,9 +31,24 @@ class S3Service:
         region: Optional[str] = None,
         use_redis: bool = False,
     ) -> None:
+        self.aws_access_key_id = os.getenv('AWS_ACCESS_KEY_ID')
+        self.aws_secret_access_key = os.getenv('AWS_SECRET_ACCESS_KEY')
         self.bucket_name = bucket_name or os.getenv("AWS_S3_BUCKET_NAME")
         self.region = region or os.getenv("AWS_REGION", "ap-northeast-2")
-        self.s3_client = boto3.client("s3", region_name=self.region)
+
+        if not all([self.aws_access_key_id, self.aws_secret_access_key, self.bucket_name]):
+            logger.warning("AWS 환경변수가 설정되지 않았습니다. .env 파일을 확인하세요.")
+            # 환경변수 없으면 기본 자격증명 사용 (EC2 IAM Role 등)
+            self.s3_client = boto3.client('s3', region_name=self.region)
+        else:
+            self.s3_client = boto3.client(
+                's3',
+                aws_access_key_id=self.aws_access_key_id,
+                aws_secret_access_key=self.aws_secret_access_key,
+                region_name=self.aws_region
+            )
+
+        logger.info(f"S3 Service initialized. Bucket: {self.bucket_name}, Region: {self.aws_region}")
 
     # ---------------------------
     # 기본 presigned URL 생성기
@@ -127,3 +144,59 @@ class S3Service:
             if url:
                 result[file_type] = url
         return result
+
+
+    def check_file_exists(self, s3_key: str) -> bool:
+        """
+        S3 파일 존재 여부 확인
+
+        Args:
+            s3_key: S3 키
+
+        Returns:
+            bool: 파일 존재 여부
+        """
+        try:
+            self.s3_client.head_object(Bucket=self.bucket_name, Key=s3_key)
+            return True
+        except ClientError:
+            return False
+
+    def delete_file(self, s3_key: str) -> bool:
+        """
+        S3에서 파일 삭제
+
+        Args:
+            s3_key: 삭제할 파일의 S3 키
+
+        Returns:
+            bool: 성공 여부
+        """
+        try:
+            self.s3_client.delete_object(
+                Bucket=self.bucket_name,
+                Key=s3_key
+            )
+            logger.info(f"File deleted: {s3_key}")
+            return True
+
+        except ClientError as e:
+            logger.error(f"S3 delete error: {e}")
+            return False
+
+
+    def parse_s3_path(self, s3_path: str) -> tuple[str, str]:
+        """
+        S3 경로를 버킷과 키로 분리
+
+        Args:
+            s3_path: S3 경로 (예: s3://bucket-name/path/to/file.mp4)
+
+        Returns:
+            tuple: (bucket_name, s3_key)
+        """
+        # s3://bucket-name/path/to/file.mp4 → bucket-name, path/to/file.mp4
+        parts = s3_path.replace('s3://', '').split('/', 1)
+        bucket = parts[0] if len(parts) > 0 else self.bucket_name
+        key = parts[1] if len(parts) > 1 else ''
+        return bucket, key
