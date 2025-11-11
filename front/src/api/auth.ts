@@ -8,7 +8,7 @@ export async function login(payload: LoginRequestDTO) {
   const response = await client.post("/auth/login", payload)
   dev.log("login response", response)
   const data = response?.data?.data
-  const result = LoginResponseDTO.parse(data)
+  const result = data as LoginResponseDTO
 
   const { login: setAuth } = useAuthStore.getState()
   setAuth(result.accessToken, result.refreshToken, result.station)

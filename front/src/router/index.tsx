@@ -15,6 +15,7 @@ import LayoutCenter from "@/components/layouts/LayoutCenter"
 import VideoQRLayout from "@/components/features/video-qr/VideoQRLayout"
 import OnboardingPage from "@/pages/onboarding/OnboardingPage"
 import ProtectedRoute from "./ProtectedRoute"
+import ErrorWithLayout from "@/components/layouts/ErrorWithLayout"
 
 const ErrorPage = withSuspense(lazy(() => import("@/pages/Error")))
 const NotFoundPage = withSuspense(lazy(() => import("@/pages/NotFound")))
@@ -27,6 +28,7 @@ export const router = createBrowserRouter([
         <Layout />
       </ProtectedRoute>
     ),
+    errorElement: <ErrorWithLayout />,
     children: [{ index: true, element: <Navigate to="/dashboard" replace /> }, ...dashboardRoutes, ...searchRoutes]
   },
   {
@@ -47,6 +49,7 @@ export const router = createBrowserRouter([
         <LayoutCenter />
       </ProtectedRoute>
     ),
+    errorElement: <ErrorWithLayout />,
     children: [
       { path: "error", element: <ErrorPage /> },
       { path: "*", element: <NotFoundPage /> }

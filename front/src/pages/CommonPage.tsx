@@ -38,8 +38,10 @@ export default function CommonPage() {
       <InfoSection type="violation" violationData={violationData} />
       <SideContent open={open} onOpenChange={setOpen} title="온보딩" overlay={false}>
         <ViolationEventList violationEventList={ViolationMockData.station} />
-        <ViolationEventChart                 totalCount={violationEventListData.todayTotal}
-                todayByType={violationEventListData.todayByType} />
+        <ViolationEventChart
+          todayByType={violationEventListData.todayByType}
+          todayTotal={violationEventListData.todayTotal}
+        />
       </SideContent>
       <SidebarToggleButton open={open} onToggle={() => setOpen(() => !open)} />
     </div>

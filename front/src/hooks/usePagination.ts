@@ -1,5 +1,6 @@
 import { useState, useMemo } from 'react'
 import { getVisiblePages } from '@/utils/pagination'
+import type { ViolationEvent } from '@/types/dto'
 
 /**
  * 페이지네이션 훅
@@ -9,8 +10,8 @@ import { getVisiblePages } from '@/utils/pagination'
  * @param totalPages 총 페이지 수
  * @returns 
  */
-interface UsePaginationOptions<T> {
-  items: T[]
+interface UsePaginationOptions {
+  items: ViolationEvent[]
   initialPage: number
   size: number
   totalPages: number
@@ -26,9 +27,9 @@ interface UsePaginationOptions<T> {
  * @param canGoPrevious 이전 페이지 이동 가능 여부
  * @param canGoNext 다음 페이지 이동 가능 여부
  */
-interface UsePaginationReturn<T> {
+interface UsePaginationReturn {
   currentPage: number
-  currentItems: T[]
+  currentItems: ViolationEvent[]
   visiblePages: (number | 'ellipsis')[]
   startIndex: number
   handlePageChange: (page: number) => void
@@ -36,12 +37,12 @@ interface UsePaginationReturn<T> {
   canGoNext: boolean
 }
 
-export function usePagination<T>({
+export function usePagination({
   items,
   initialPage,
   size,
   totalPages,
-}: UsePaginationOptions<T>): UsePaginationReturn<T> {
+}: UsePaginationOptions): UsePaginationReturn {
   const [currentPage, setCurrentPage] = useState(initialPage)
 
   const startIndex = useMemo(() => (currentPage - 1) * size, [currentPage, size])

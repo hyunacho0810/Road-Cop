@@ -1,14 +1,15 @@
 import { LogOut, Search, VideoIcon } from "lucide-react"
 import Typography from "@/components/ui/typography"
 import { useNavigate } from "react-router-dom"
-import { dev } from "@/lib/dev"
 import { useState, useEffect } from "react"
 import { formatCurrentDateTime } from "@/utils/format"
 import { logout } from "@/api/auth"
+import { useAuthStore } from "@/stores/authStore"
 
 export default function Header() {
   const navigate = useNavigate()
   const [currentTime, setCurrentTime] = useState(new Date())
+  const stationName = useAuthStore.getState().station?.stationName
 
   // CCTV 클릭 핸들러
   const goToDashboard = () => {
@@ -46,7 +47,7 @@ export default function Header() {
 
       {/* 가운데: 위치 */}
       <Typography type="h1" className="text-police-yellow">
-        서울강남경찰서
+        {stationName}
       </Typography>
 
       {/* 오른쪽: 날짜/시간과 액션 */}

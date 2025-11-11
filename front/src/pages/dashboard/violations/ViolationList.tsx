@@ -8,7 +8,6 @@ import {
   PaginationEllipsis
 } from "@/components/ui/pagination"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ViolationListMockData } from "@/mocks/data/Violation"
 import Typography from "@/components/ui/typography"
 import { Button } from "@/components/ui/button"
 import { ChevronLeft } from "lucide-react"
@@ -17,23 +16,61 @@ import { usePagination } from "@/hooks/usePagination"
 import { Dialog, DialogTrigger } from "@/components/ui/dialog"
 import ViolationDetailModal from "@/components/features/dashboard/ViolationDetailModal"
 import { formatTime } from "@/utils/format"
+import { useViolations } from "@/hooks/queries/useViolations"
+import { dev } from "@/lib/dev"
+import { ViolationEvent } from "@/types/dto"
+import Loading from "@/components/common/Loading"
+import ErrorPage from "@/pages/Error"
+import { emptyPaginationSource, PaginationSource } from "@/types/api"
+import { Empty, EmptyContent, EmptyTitle } from "@/components/ui/empty"
 
 export default function ViolationList() {
   const { cctvId } = useParams<{ cctvId: string }>()
   const cctvIdNumber = Number(cctvId)
   const navigate = useNavigate()
 
-  // 페이지네이션 훅 사용을 위한 데이터
-  const { page: initialPage, size, totalPages, items, total } = ViolationListMockData
+  /**
+   * 위반 내역 데이터
+   */
+  const { data: violationsData, isLoading, error } = useViolations({ cctvId: cctvIdNumber, page: 1, size: 8 })
+  dev.log("violationsData", violationsData)
 
-  // 페이지네이션 훅 반환 값 사용
+  /**
+   * 페이지네이션 소스
+   */
+  const paginationSource: PaginationSource = violationsData
+    ? {
+        items: violationsData.items,
+        initialPage: violationsData.page,
+        size: violationsData.size,
+        totalPages: violationsData.totalPages
+      }
+    : emptyPaginationSource
+
   const { currentPage, currentItems, visiblePages, startIndex, handlePageChange, canGoPrevious, canGoNext } =
     usePagination({
-      items,
-      initialPage,
-      size,
-      totalPages
+      items: paginationSource.items as ViolationEvent[],
+      initialPage: paginationSource.initialPage,
+      size: paginationSource.size,
+      totalPages: paginationSource.totalPages
     })
+
+  // 로딩 중인 경우
+  if (isLoading) {
+    return <Loading />
+  }
+
+  // 에러 발생 시
+  if (error) {
+    return <ErrorPage />
+  }
+
+  // 데이터가 없는 경우
+  if (!violationsData) {
+    return null
+  }
+
+  const { total, cctvName, size } = violationsData
 
   // 뒤로가기
   const handleGoBack = () => {
@@ -54,10 +91,16 @@ export default function ViolationList() {
             <ChevronLeft className="w-4 h-4" />
           </Button>
           <Typography type="h2">
-            <span className="text-police-blue">{ViolationListMockData.cctvName}</span> 위반 내역 리스트
+            <span className="text-police-blue">{cctvName}</span> 위반 내역 리스트
           </Typography>
         </div>
         {/* 위반 목록 */}
+        {currentItems.length === 0 ? (
+          <Empty className="flex-col gap-2">
+            <EmptyTitle>위반 내역 정보가 존재하지 않습니다.</EmptyTitle>
+            <EmptyContent>돌아가시려면 좌측 상단의 뒤로가기 버튼을 클릭해주세요.</EmptyContent>
+          </Empty>
+        ) : (
         <Table className="w-full [&_table]:table-fixed">
           <TableHeader>
             <TableRow className="hover:bg-transparent">
@@ -125,9 +168,11 @@ export default function ViolationList() {
             })}
           </TableBody>
         </Table>
+        )}
       </div>
 
       {/* 페이지네이션 */}
+      {currentItems.length > 0 && (
       <Pagination className="flex-shrink-0 mt-2">
         <PaginationContent>
           <PaginationItem>
@@ -167,7 +212,9 @@ export default function ViolationList() {
                   }
                   onClick={(e) => {
                     e.preventDefault()
-                    handlePageChange(page as number)
+                    if (typeof page === "number") {
+                      handlePageChange(page)
+                    }
                   }}
                 >
                   {page}
@@ -191,6 +238,7 @@ export default function ViolationList() {
           </PaginationItem>
         </PaginationContent>
       </Pagination>
+      )}
     </div>
   )
 }
