@@ -40,12 +40,7 @@ class WSManager:
             self.disconnect(station_id, ws)
 
     async def broadcast_event(self, station_id: int, payload: dict):
-        """이벤트 푸시용 편의 메서드"""
-        await self.broadcast_json(station_id, {"type": "event", "payload": payload})
-
-    async def broadcast_snapshot(self, station_id: int, payload: dict):
-        """스냅샷(집계) 갱신 푸시"""
-        await self.broadcast_json(station_id, {"type": "data", "payload": payload})
-
+        """이벤트 갱신 푸시용 메서드"""
+        await self.broadcast_json(station_id, {"type": "update", "payload": payload})
 
 ws_manager = WSManager()
