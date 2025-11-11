@@ -10,6 +10,7 @@ import math
 from botocore.exceptions import ClientError
 
 from datetime import datetime, timedelta, timezone
+from sqlalchemy import func, select
 from app.utils.auth_utils import CurrentStation, get_current_station
 from app.utils.ws_manager import ws_manager
 from app.utils.timebox import today_range
@@ -205,8 +206,6 @@ async def create_violation_event(
     db.commit()
 
     # 12. 통고서(Notice) 생성
-    now_utc = datetime.now(timezone.utc)
-
     notice = Notice(
         violation_fk=violation_id,
         station_fk=cctv.station_fk,
@@ -214,19 +213,84 @@ async def create_violation_event(
         notice_number=None,
         due_date=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
         created_at=now_utc,
-        updated_at=now_utc,
+        expires_at=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
     )
     db.add(notice)
     db.flush()  # 여기서 notice.id가 채워짐
 
     # 13. WebSocket 실시간 알림 ====================
+    start_utc, end_utc = today_range()
+    station_by_type_stmt = (
+                select(
+                    ViolationType.code,
+                    ViolationType.violation_name,
+                    func.count(ViolationEvent.id).label("count"),
+                )
+                .select_from(ViolationEvent)
+                .join(ViolationType)
+                .join(CCTV)
+                .where(
+                    CCTV.station_fk == cctv.station_fk,
+                    ViolationEvent.detected_at >= start_utc,
+                    ViolationEvent.detected_at < end_utc,
+                )
+                .group_by(ViolationType.code, ViolationType.violation_name)
+            )
+
+    station_by_type_rows = db.execute(station_by_type_stmt).all()
+    for code, name, cnt in station_by_type_rows:
+        print(code, name, cnt)
+    today_by_type = [
+        {"typeCode": code, "typeName": name, "count": cnt} for code, name, cnt in station_by_type_rows
+    ]
+
+    updated_total = 0
+    updated_by_type = {}
+    for item in today_by_type:
+        updated_total += item["count"]
+        if item["typeCode"] == violation_type.code:
+            updated_by_type = item
+
+    # ---------- (2) CCTV violation type별 카운트 ----------
+    cctv_by_type_stmt = (
+        select(
+                ViolationEvent.cctv_fk.label("cctv_id"),
+                ViolationType.code,
+                ViolationType.violation_name,
+                func.count(ViolationEvent.id).label("count"),
+            )
+            .select_from(ViolationEvent)
+            .join(ViolationType, ViolationType.id == ViolationEvent.type_fk)
+            .where(
+                ViolationEvent.cctv_fk == cctv_id,
+                ViolationEvent.detected_at >= start_utc,
+                ViolationEvent.detected_at < end_utc,
+            )
+            .group_by(
+                ViolationEvent.cctv_fk,
+                ViolationType.code,
+                ViolationType.violation_name,
+            )
+        )
+
+    cctv_rows = db.execute(cctv_by_type_stmt).all()
+    cctv_item = {}
+    updated_cctv_total = 0
+    for cctv_id, code, name, cnt in cctv_rows:
+        updated_cctv_total += cnt
+        if code == violation_type.code:
+            cctv_item["byType"] = {"typeCode": code, "typeName": name, "count": cnt}
+    cctv_item["total"] = updated_cctv_total
+    cctv_item["id"] = cctv_id
+
+    payload = {
+                "todayTotal": updated_total,
+                "todayByType": updated_by_type,
+                "updatedCctv": cctv_item,
+    }
     await ws_manager.broadcast_event(
         station_id=cctv.station_fk,
-        payload={
-            "cctvId": violation_event.cctv_fk,
-            "typeCode": violation_type.code,
-            "typeName": violation_type.violation_name
-        }
+        payload=payload,
     )
 
     # 14. 응답 (스키마 사용)
