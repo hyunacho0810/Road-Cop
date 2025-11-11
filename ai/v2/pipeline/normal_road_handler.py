@@ -1,12 +1,12 @@
 """
 일반 도로 핸들러: 차선 위반 탐지
 
-Type 2: 실선구간 차선변경 (실선을 넘어 차선 변경)
-Type 3: 동시 차로변경 (4초 이내 2대 이상 같은 차선으로)
-Type 4: 차선 물기 (차선 위 3초 이상 주행)
-Type 5: 2개 차로 연속변경 (3초 이내 2번 차선 변경)
+Type 1: 실선구간 차선변경 (실선을 넘어 차선 변경)
+Type 2: 동시 차로변경 (4초 이내 2대 이상 같은 차선으로)
+Type 3: 차선 물기 (차선 위 3초 이상 주행)
+Type 4: 2개 차로 연속변경 (3초 이내 2번 차선 변경)
+Type 5: 중앙선 침범 (노란색 이중선 침범, 차량의 1/3 이상)
 """
-import numpy as np
 from typing import List, Dict, Optional, Tuple
 from models.tracker import Track
 from pipeline.violation_types import ViolationType
@@ -18,19 +18,22 @@ from utils.geometry import (
 
 class LaneInfo:
     """차선 정보"""
-    def __init__(self, 
+    def __init__(self,
                  lane_id: int,
                  points: List[Tuple[float, float]],
-                 line_type: str = "실선"):
+                 line_type: str = "실선",
+                 line_color: str = "백색"):
         """
         Args:
             lane_id: 차선 ID
             points: 차선 좌표 [(x1,y1), (x2,y2), ...]
             line_type: "실선" or "점선"
+            line_color: "백색" or "황색" (노란색)
         """
         self.lane_id = lane_id
         self.points = points
         self.line_type = line_type
+        self.line_color = line_color
 
 
 class NormalRoadHandler:
@@ -118,8 +121,8 @@ class NormalRoadHandler:
             if lane_id != prev_lane and prev_lane is not None:
                 # 차선 변경 발생
                 state['lane_change_history'].append((frame_idx, prev_lane, lane_id))
-                
-                # Type 2: 실선구간 차선변경 체크
+
+                # Type 1: 실선구간 차선변경 체크
                 crossed_lane = self._get_crossed_lane(prev_lane, lane_id, lanes)
                 if crossed_lane and crossed_lane.line_type == "실선":
                     # 실선 넘김!
@@ -137,11 +140,11 @@ class NormalRoadHandler:
                         }
                     }
                     violations.append(violation)
-                    
+
                     print(f"🚨 실선구간 차선변경 위반!")
                     print(f"  - Track ID: {track_id}")
                     print(f"  - Lane {prev_lane} → {lane_id} (실선 {crossed_lane.lane_id} 넘김)")
-                
+
                 # 동시 차로변경 이벤트 기록
                 self.lane_change_events.append({
                     'track_id': track_id,
@@ -150,15 +153,15 @@ class NormalRoadHandler:
                     'from_lane': prev_lane,
                     'to_lane': lane_id
                 })
-                
+
                 print(f"  🔄 차선 변경: Track {track_id}, Lane {prev_lane} → {lane_id}")
-                
-                # Type 5: 2개 차로 연속변경 체크
+
+                # Type 4: 2개 차로 연속변경 체크
                 violation = self._check_double_lane_change(track_id, frame_idx, bbox)
                 if violation:
                     violations.append(violation)
-            
-            # 2. 차선 물기 감지 (Type 4)
+
+            # 2. 차선 물기 감지 (Type 3)
             if distance <= self.lane_distance_threshold:
                 # 차선 위에 있음
                 if state['straddle_start_frame'] is None:
@@ -195,13 +198,21 @@ class NormalRoadHandler:
             else:
                 # 차선에서 벗어남
                 state['straddle_start_frame'] = None
-            
+
+            # 3. 중앙선 침범 감지 (Type 5)
+            center_line_violation = self._check_center_line_violation(track_id, bbox, lanes, frame_idx)
+            if center_line_violation:
+                violations.append(center_line_violation)
+                print(f"🚨 중앙선 침범 위반!")
+                print(f"  - Track ID: {track_id}")
+                print(f"  - Intrusion ratio: {center_line_violation['metadata']['intrusion_ratio']:.2%}")
+
             # 상태 업데이트
             state['previous_lane_id'] = prev_lane
             state['current_lane_id'] = lane_id
             state['last_update_frame'] = frame_idx
-        
-        # 3. 동시 차로변경 체크 (Type 3)
+
+        # 4. 동시 차로변경 체크 (Type 2)
         simultaneous_violations = self._check_simultaneous_lane_change(frame_idx, tracks)
         violations.extend(simultaneous_violations)
         
@@ -268,16 +279,114 @@ class NormalRoadHandler:
         for lane in lanes:
             if lane.lane_id == crossed_lane_id:
                 return lane
-        
+
         return None
-    
+
+    def _find_center_lines(self, lanes: List[LaneInfo]) -> List[LaneInfo]:
+        """
+        중앙선 찾기 (노란색 선들)
+
+        Args:
+            lanes: 전체 차선 리스트
+
+        Returns:
+            center_lines: 노란색(황색) 차선 리스트
+        """
+        center_lines = [lane for lane in lanes if lane.line_color == "황색"]
+        return center_lines
+
+    def _check_center_line_violation(self,
+                                    track_id: int,
+                                    bbox: List[float],
+                                    lanes: List[LaneInfo],
+                                    frame_idx: int) -> Optional[Dict]:
+        """
+        중앙선 침범 체크 (Type 5)
+
+        조건:
+        - 노란색 이중선(중앙선)을 기준으로
+        - 차량의 1/3 이상이 중앙선을 넘어가면 위반
+
+        Args:
+            track_id: 차량 추적 ID
+            bbox: 차량 bbox [x1, y1, x2, y2]
+            lanes: 전체 차선 리스트
+            frame_idx: 현재 프레임
+
+        Returns:
+            violation: 위반 정보 또는 None
+        """
+        # 중앙선 찾기
+        center_lines = self._find_center_lines(lanes)
+
+        if len(center_lines) < 2:
+            # 중앙선이 2개 미만이면 중앙선 침범 체크 불가
+            return None
+
+        # 차량의 전방 1/3 지점 계산
+        x1, y1, x2, y2 = bbox
+        vehicle_width = x2 - x1
+        vehicle_center_x = (x1 + x2) / 2
+
+        # 차량 머리 부분 (전방 1/3)
+        vehicle_front_third = vehicle_width / 3
+
+        # 중앙선들의 평균 위치 계산 (이중선의 중간)
+        center_line_x_positions = []
+        for center_line in center_lines:
+            # 차량 y 좌표와 비슷한 높이의 중앙선 x 좌표 찾기
+            vehicle_y = (y1 + y2) / 2
+
+            # 차선 포인트 중 차량 y와 가장 가까운 점 찾기
+            min_y_diff = float('inf')
+            closest_x = None
+
+            for x, y in center_line.points:
+                y_diff = abs(y - vehicle_y)
+                if y_diff < min_y_diff:
+                    min_y_diff = y_diff
+                    closest_x = x
+
+            if closest_x is not None:
+                center_line_x_positions.append(closest_x)
+
+        if not center_line_x_positions:
+            return None
+
+        # 중앙선의 평균 X 위치
+        center_line_x = sum(center_line_x_positions) / len(center_line_x_positions)
+
+        # 차량이 중앙선을 넘었는지 판단
+        # 차량 중심에서 중앙선까지의 거리
+        distance_to_center = abs(vehicle_center_x - center_line_x)
+
+        # 차량의 1/3 이상이 중앙선을 넘었는지
+        if distance_to_center < vehicle_front_third:
+            # 중앙선 침범!
+            return {
+                'track_id': track_id,
+                'violation_type': ViolationType.CENTER_LINE_VIOLATION,
+                'frame_idx': frame_idx,
+                'bbox': bbox,
+                'confidence': 0.95,
+                'metadata': {
+                    'center_line_x': center_line_x,
+                    'vehicle_center_x': vehicle_center_x,
+                    'distance_to_center': distance_to_center,
+                    'vehicle_width': vehicle_width,
+                    'intrusion_ratio': (vehicle_front_third - distance_to_center) / vehicle_width
+                }
+            }
+
+        return None
+
     def _check_double_lane_change(self,
                                   track_id: int,
                                   frame_idx: int,
                                   bbox: List[float]) -> Optional[Dict]:
         """
-        2개 차로 연속변경 체크 (Type 5)
-        
+        2개 차로 연속변경 체크 (Type 4)
+
         조건: 3초 이내 2번 차선 변경
         """
         state = self.vehicle_states[track_id]
@@ -316,8 +425,8 @@ class NormalRoadHandler:
                                        frame_idx: int,
                                        tracks: List[Track]) -> List[Dict]:
         """
-        동시 차로변경 체크 (Type 3)
-        
+        동시 차로변경 체크 (Type 2)
+
         조건: 4초 이내 2대 이상이 같은 차선으로 변경
         """
         violations = []

@@ -1,13 +1,62 @@
-yolo:
-  model_path: "checkpoints/yolo_crosswalk/best.pt"
-  conf_threshold: 0.3
-  crosswalk_class_id: 80 # ⚠️ 학습된 클래스 ID로 수정
+# Road-Cop Model Configuration
 
+# YOLO Detection (Crosswalk + Stopline)
+yolo:
+  model_path: "models/yolov8n_crosswalk_stopline.pt"  # 새로 학습한 통합 모델
+  device: "cuda"  # Use CUDA for GPU acceleration on Jetson Orin Nano
+  conf_threshold: 0.3
+  iou_threshold: 0.5
+
+# Lane Detection (LaneATT)
 lane:
   model_path: "checkpoints/laneatt_fixed/best_model_fixed.pth"
-  confidence_threshold: 0.3
+  device: "cuda"  # Use CUDA for GPU acceleration on Jetson Orin Nano
+  confidence_threshold: 0.5
 
+# Vehicle Tracker
 tracker:
   iou_threshold: 0.3
   max_age: 30
   min_hits: 3
+
+# Scene Classifier
+scene:
+  min_crosswalks: 4
+  parallel_threshold: 15.0
+  perpendicular_threshold: [80, 100]
+
+# Violation Detection
+violation:
+  # Confidence threshold for violation detection
+  min_confidence: 0.8
+
+  # Type 3: Solid line violation
+  lane_distance_threshold: 30.0
+  straddle_time_threshold: 3.0
+
+  # Type 4: Lane change prohibition
+  lane_change_window: 3.0
+
+  # Type 5: Simultaneous 2-lane change
+  simultaneous_window: 4.0
+
+  # Type 7: Tailgating
+  dwell_time_threshold: 5.0
+  overlap_ratio_threshold: 0.3
+
+  # Visualization
+  enable_visualization: true
+  save_violation_frames: true
+
+# Video Processing
+video:
+  fps: 15.0
+  buffer_seconds: 5.0
+  future_seconds: 5.0
+
+# Output
+output:
+  base_dir: "outputs/violations"
+  save_image: true
+  save_video: true
+  save_json: true

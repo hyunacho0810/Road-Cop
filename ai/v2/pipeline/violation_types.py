@@ -3,21 +3,30 @@
 """
 from enum import IntEnum
 from dataclasses import dataclass, field
-from typing import List, Dict, Optional
+from typing import List, Dict, Optional, Tuple
 from datetime import datetime
 
 
 class ViolationType(IntEnum):
-    """위반 타입 (서비스 명세서 기준)"""
+    """
+    위반 타입 (재정렬된 번호 체계)
+
+    Type 1: 실선구간 차선변경
+    Type 2: 동시 차로변경
+    Type 3: 차선 물기
+    Type 4: 2개 차로 연속변경
+    Type 5: 중앙선 침범 ⭐ NEW
+    Type 6: 정지선 침범 (미구현)
+    Type 7: 꼬리물기
+    """
     NORMAL = 0  # 정상
-    NO_TURN_SIGNAL = 1  # 방향지시등 불이행 (미구현)
-    SOLID_LINE_CROSSING = 2  # 실선구간 차선변경 (미구현)
-    SIMULTANEOUS_LANE_CHANGE = 3  # 동시 차로변경
-    LANE_STRADDLING = 4  # 차선 물기
-    DOUBLE_LANE_CHANGE = 5  # 2개 차로 연속변경
-    CONGESTION_LANE_CHANGE = 6  # 정체구간 차선변경 (미구현)
-    UNSAFE_DISTANCE_CHANGE = 7  # 안전거리 미확보 차선변경 (미구현)
-    TAILGATING = 8  # 꼬리물기
+    SOLID_LINE_CROSSING = 1  # Type 1: 실선구간 차선변경
+    SIMULTANEOUS_LANE_CHANGE = 2  # Type 2: 동시 차로변경
+    LANE_STRADDLING = 3  # Type 3: 차선 물기
+    DOUBLE_LANE_CHANGE = 4  # Type 4: 2개 차로 연속변경
+    CENTER_LINE_VIOLATION = 5  # Type 5: 중앙선 침범 ⭐ NEW
+    STOP_LINE_VIOLATION = 6  # Type 6: 정지선 침범 (미구현)
+    TAILGATING = 7  # Type 7: 꼬리물기 (횡단보도 내 5초 체류)
 
 
 @dataclass
