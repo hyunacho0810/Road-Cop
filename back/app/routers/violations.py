@@ -213,7 +213,7 @@ async def create_violation_event(
         notice_number=None,
         due_date=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
         created_at=now_utc,
-        updated_at=now_utc,
+        expires_at=(now_utc + timedelta(days=30)).isoformat().replace("+00:00", "Z"),
     )
     db.add(notice)
     db.flush()  # 여기서 notice.id가 채워짐
@@ -288,8 +288,6 @@ async def create_violation_event(
                 "todayByType": updated_by_type,
                 "updatedCctv": cctv_item,
     }
-
-    # 13. WebSocket 실시간 알림 ====================
     await ws_manager.broadcast_event(
         station_id=cctv.station_fk,
         payload=payload,
