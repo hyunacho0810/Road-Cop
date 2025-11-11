@@ -121,7 +121,7 @@ class Notice(Base):
     violation_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
     station_fk = Column(Integer, ForeignKey("police_station.id"), comment="경찰서 FK")
     car_fk = Column(String(20), ForeignKey("car_info.id"), comment="차량번호 FK")
-    notice_number = Column(String(50), nullable=False, comment="고지서 번호")
+    notice_number = Column(String(50), nullable=False, unique=True, comment="고지서 번호")
     due_date = Column(TIMESTAMP, nullable=False, comment="과태료 납부 기한")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
     expires_at = Column(TIMESTAMP, nullable=False, comment="이의제기 기한")

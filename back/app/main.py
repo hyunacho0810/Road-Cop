@@ -4,7 +4,11 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
-import app.models as models
+import os
+from dotenv import load_dotenv
+
+load_dotenv()
+
 from app.database import engine
 import uvicorn
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -12,16 +16,24 @@ from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 
 # 라우터 import 추가
 from app.routers import auth, violations, notices, dashboards, ws_dashboard, violations_mqtt
-app = FastAPI()
+
+ENV = os.getenv("ENV", "development")
+
+app = FastAPI(
+    docs_url="/docs" if ENV == "development" else None,
+    redoc_url="/redoc" if ENV == "development" else None,
+    openapi_url="/openapi.json" if ENV == "development" else None
+)
+
 app.add_middleware(
     ProxyHeadersMiddleware,
-    trusted_hosts=["k13a302.p.ssafy.io", "localhost"]
+    trusted_hosts=["k13a302.p.ssafy.io", "roadcop.store", "localhost"]
 )
 
 origins = [
     "http://localhost:5173",
-    "http://k13a302.p.ssafy.io",
     "https://k13a302.p.ssafy.io",
+    "https://roadcop.store"
 ]
 
 # mqtt_client.init_app(app)
@@ -122,6 +134,12 @@ app.include_router(violations.router)
 app.include_router(notices.router)
 app.include_router(dashboards.router)
 app.include_router(ws_dashboard.router)
+
+
+@app.get("/")
+async def root():
+    return {"health_status": "ok"}
+
 
 @app.get("/api/v1/mqtt/status")
 async def mqtt_status():
