@@ -21,17 +21,20 @@ class HlsCapture(BaseCapture):
         self,
         url: str,
         buffer_size: int = 1,
-        reconnect_attempts: int = 3
+        reconnect_attempts: int = 3,
+        low_latency: bool = True  # 저지연 모드
     ):
         """
         Args:
             url: HLS 스트림 URL (m3u8)
             buffer_size: 내부 버퍼 크기 (작을수록 지연 감소)
             reconnect_attempts: 재연결 시도 횟수
+            low_latency: 저지연 모드 활성화 (FFmpeg 옵션 설정)
         """
         self.url = url
         self.buffer_size = buffer_size
         self.reconnect_attempts = reconnect_attempts
+        self.low_latency = low_latency
         self.cap: Optional[cv2.VideoCapture] = None
         self._frame_count = 0
 
@@ -57,8 +60,20 @@ class HlsCapture(BaseCapture):
                 f"Make sure OpenCV is built with FFmpeg support."
             )
 
-        # 버퍼 크기 최소화 (지연 감소)
+        # 저지연 옵션 설정
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, self.buffer_size)
+
+        if self.low_latency:
+            # FFmpeg 기반 저지연 설정 (OpenCV backend가 지원하는 경우)
+            # 프레임 드롭 허용 (최신 프레임 우선)
+            try:
+                # OpenCV 4.5.4+ 에서 지원하는 옵션들
+                self.cap.set(cv2.CAP_PROP_OPEN_TIMEOUT_MSEC, 5000)
+                self.cap.set(cv2.CAP_PROP_READ_TIMEOUT_MSEC, 2000)
+            except Exception as e:
+                print(f"[HlsCapture] WARN: 타임아웃 설정 실패: {e}")
+
+            print(f"[HlsCapture] 저지연 모드 활성화")
 
         # 스트림 정보 출력
         width = int(self.cap.get(cv2.CAP_PROP_FRAME_WIDTH))

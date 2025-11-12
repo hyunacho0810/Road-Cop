@@ -2,7 +2,8 @@
 Road-Cop 메인 파이프라인
 
 전체 흐름:
-[1] YOLO → 차량 + 횡단보도 + 정지선 검출
+[1] YOLO → 차량 + 횡단보도 + 정지선 검출 (병렬)
+[1] Lane → 차선 검출 (병렬)
 [2] ByteTrack → 차량 추적
 [3] 씬 분류 → 교차로 vs 일반도로
 [3-A] 교차로 → 꼬리물기 (Type 7)
@@ -15,6 +16,8 @@ from pathlib import Path
 from typing import List, Dict, Optional
 import yaml
 from tqdm import tqdm
+from concurrent.futures import ThreadPoolExecutor
+import threading
 
 from models import YOLODetector, LaneDetector, SimpleTracker
 from pipeline.scene_classifier import SceneClassifier
@@ -117,9 +120,13 @@ class RoadCopPipeline:
         self.enable_visualization = self.config['violation'].get('enable_visualization', True)
         self.save_violation_frames = self.config['violation'].get('save_violation_frames', True)
 
+        # ThreadPoolExecutor for parallel detection
+        self.executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="Detection")
+
         print(f"\n[8/8] 위반 감지 설정:")
         print(f"  - 최소 신뢰도: {self.min_violation_confidence}")
         print(f"  - 시각화: {'활성화' if self.enable_visualization else '비활성화'}")
+        print(f"  - 병렬 처리: 활성화 (YOLO + Lane 동시 실행)")
 
         print("\n" + "=" * 70)
         print("✅ 초기화 완료!")
@@ -148,21 +155,27 @@ class RoadCopPipeline:
         
         # 프레임 버퍼에 추가
         self.frame_buffer.add_frame(frame, self.frame_idx)
-        
-        # [1] YOLO 검출
-        vehicles, crosswalks, stoplines = self.yolo.detect(frame)  # ⭐ NEW: stoplines 추가
+
+        # [1] 병렬 검출: YOLO + Lane Detection 동시 실행
+        # Lane은 일반 도로 모드에서만 필요하지만, 씬 분류 전에는 알 수 없으므로
+        # 항상 병렬로 실행 (GPU에서는 거의 공짜, CPU에서도 약간 도움)
+        yolo_future = self.executor.submit(self.yolo.detect, frame)
+        lane_future = self.executor.submit(self.lane_detector.detect, frame)
+
+        # YOLO 결과 먼저 받기 (보통 더 빠름)
+        vehicles, crosswalks, stoplines = yolo_future.result()
         result['vehicles'] = vehicles
         result['crosswalks'] = crosswalks
-        result['stoplines'] = stoplines  # ⭐ NEW
-        
+        result['stoplines'] = stoplines
+
         # [2] ByteTrack 추적
         tracks = self.tracker.update(vehicles)
         result['tracks'] = [t.to_dict() for t in tracks]
-        
+
         # [3] 씬 분류
         scene_type = self.scene_classifier.classify(crosswalks)
         result['scene_type'] = scene_type
-        
+
         violations = []
 
         if scene_type == "intersection":
@@ -174,11 +187,12 @@ class RoadCopPipeline:
                 tracks, intersection_zone, self.frame_idx
             )
             violations.extend(viols)
+            # Lane 결과는 사용 안 함 (이미 백그라운드에서 실행 중이었지만 무시)
 
         else:
             # [3-B] 일반 도로 모드: 차선 위반 + 정지선 침범
-            # 차선 검출
-            lane_lines = self.lane_detector.detect(frame)
+            # Lane 결과 받기 (이미 백그라운드에서 실행 중이었음 - 병렬 효과!)
+            lane_lines = lane_future.result()
 
             # LaneInfo 객체로 변환
             lanes = []
@@ -373,7 +387,6 @@ class RoadCopPipeline:
         self.frame_idx = 0
         self.tracker.reset()
         self.intersection_handler.reset()
-        self.stopline_handler.reset()  # ⭐ NEW
         self.normal_road_handler.reset()
         self.frame_buffer.clear()
         self.pending_outputs.clear()
