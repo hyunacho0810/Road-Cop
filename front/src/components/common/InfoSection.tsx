@@ -1,4 +1,4 @@
-import { NoticeDetailResponseDTO, VideoQRNoticeResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
+import { NoticeDetailResponseDTO, VideoQRNoticeResponseDTO, VideoQRResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
 import { formatDateTime, formatFineAmount } from "@/utils/format"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 
@@ -8,7 +8,7 @@ interface InfoSectionProps {
   type: InfoSectionType
   violationData?: ViolationDetailResponseDTO
   noticeData?: NoticeDetailResponseDTO
-  videoQrData?: VideoQRNoticeResponseDTO
+  videoQrData?: VideoQRResponseDTO
 }
 
 export default function InfoSection({ type, violationData, noticeData, videoQrData }: Readonly<InfoSectionProps>) {
@@ -101,7 +101,7 @@ export default function InfoSection({ type, violationData, noticeData, videoQrDa
         {
           id: 2,
           title: "과태료 납부 기한",
-          description: formatDateTime(videoQrData.expiresAt)
+          description: formatDateTime(videoQrData.dueDate)
         }
       ]
     }
