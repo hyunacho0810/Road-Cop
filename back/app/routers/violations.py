@@ -417,7 +417,7 @@ def get_cctv_violations(
     경찰서 관할구역 내 CCTV에서 발생한 오늘의 비정상주행 이벤트 불러오기
     1. 권한 검증: 해당 경찰서 관할 CCTV만 조회 가능
     2. 오늘 날짜 필터링
-    3. 위반 정보와 함께 반환 (페이지네이션 지원)
+    3. 위반 정보와 함께 반환 (페이지네이션 지원, PENDING 지원)
     """
     start, now = today_range()
 
@@ -429,54 +429,56 @@ def get_cctv_violations(
         raise HTTPException(status_code=403, detail="해당 CCTV에 접근할 권한이 없습니다.")
 
     # 2. 쿼리 구성
-    query = db.query(
-        ViolationEvent.id,
-        ViolationType.code,
-        ViolationEvent.license_plate,
-        ViolationType.violation_name,
-        ViolationEvent.detected_at,
-        ViolationEvent.status,  # Add status to the query
-        Notice.notice_number
-    ).join(
-        ViolationType, ViolationEvent.type_fk == ViolationType.id
-    ).join(
-        Notice, ViolationEvent.id == Notice.violation_fk
-    ).filter(
-        ViolationEvent.cctv_fk == cctvId,
-        ViolationEvent.detected_at >= start,
-        ViolationEvent.detected_at <= now
+    query = (
+        db.query(
+            ViolationEvent.id.label("ve_id"),
+            ViolationType.code.label("v_code"),
+            ViolationEvent.license_plate.label("plate"),
+            ViolationType.violation_name.label("v_name"),
+            ViolationEvent.detected_at.label("detected_at"),
+            Notice.notice_number.label("notice_number"),
+        )
+        .join(ViolationType, ViolationEvent.type_fk == ViolationType.id)
+        .outerjoin(Notice, Notice.violation_fk == ViolationEvent.id)  # ← 여기!
+        .filter(
+            ViolationEvent.cctv_fk == cctvId,
+            ViolationEvent.detected_at >= start,
+            ViolationEvent.detected_at <= now,
+            # 필요 시 상태 제한:
+            # ViolationEvent.status.in_(["PENDING", "SUCCEED"])
+        )
     )
 
-    # 3. 총 개수 계산
+    # 3) 총 개수
     total_count = query.count()
 
-    # 4. 페이지네이션 계산
+    # 4) 페이지네이션
     total_pages = math.ceil(total_count / size) if total_count > 0 else 1
-    offset = (page - 1) * size
-
-    # 페이지 범위 초과 시 처리
     if page > total_pages and total_count > 0:
         raise HTTPException(
             status_code=400,
             detail=f"페이지 번호가 범위를 초과했습니다. (최대: {total_pages})"
         )
+    offset = (page - 1) * size
 
-    # 5. 데이터 조회
-    results = query.order_by(
-        ViolationEvent.detected_at.desc()  # 최근 감지된 순으로 정렬
-    ).offset(offset).limit(size).all()
+    # 5) 조회
+    rows = (
+        query.order_by(ViolationEvent.detected_at.desc()) # 최근 감지된 순으로 정렬
+        .offset(offset)
+        .limit(size)
+        .all()
+    )
 
-    # 결과 변환
     items = [
         CctvViolationItem(
-            violation_id=result[0],  # id
-            notice_number=result[6],  # notice_number (added after status)
-            violation_code=result[1],  # code
-            car_number=result[2],  # license_plate
-            violation_name=result[3],  # violation_name
-            detected_at=result[4],  # detected_at
-            status=result[5],  # status (newly added column)
-        ) for result in results
+            violation_id=r.ve_id,
+            notice_number=r.notice_number,  # PENDING이면 None (nullable)
+            violation_code=r.v_code,
+            car_number=r.plate,
+            violation_name=r.v_name,
+            detected_at=r.detected_at,
+        )
+        for r in rows
     ]
 
     return CctvViolationResponse(
@@ -486,7 +488,7 @@ def get_cctv_violations(
             total=total_count,
             page=page,
             size=size,
-            total_pages=total_pages
+            total_pages=total_pages,
         )
     )
 
@@ -572,11 +574,14 @@ def get_violation_details(
     violation_query = db.query(
         ViolationEvent,
         ViolationType,
-        MediaFile
+        MediaFile,
+        Notice.notice_number
     ).join(
         ViolationType, ViolationEvent.type_fk == ViolationType.id
     ).outerjoin(
         MediaFile, MediaFile.violation_fk == ViolationEvent.id
+    ).join(
+        Notice, Notice.violation_fk == ViolationEvent.id
     ).filter(
         ViolationEvent.id == violationId
     )
@@ -593,6 +598,7 @@ def get_violation_details(
     first_result = results[0]
     violation_event = first_result[0]
     violation_type = first_result[1]
+    notice_number = first_result[3]
 
     for result in results:
         media_file = result[2]
@@ -612,6 +618,7 @@ def get_violation_details(
             violation_name=violation_type.violation_name,
             detected_at=violation_event.detected_at,
             law=violation_type.law,
+            notice_number=notice_number,
             media_files=media,
         )
     )

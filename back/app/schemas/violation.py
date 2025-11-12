@@ -201,12 +201,11 @@ class SearchViolationResponse(BaseSchema):
 
 class CctvViolationItem(BaseSchema):
     violation_id: int = Field(..., description="비정상주행 이벤트 ID")
-    notice_number: str = Field(..., description="고지서 번호")
+    notice_number: Optional[str] = Field(None, description="고지서 번호")
     violation_code: str = Field(..., description="비정상주행 이벤트 타입 코드")
     car_number: str = Field(..., description="감지한 차량 번호")
     violation_name: str = Field(..., description="비정상주행 이벤트 타입명")
     detected_at: datetime = Field(..., description="비정상주행 이벤트 감지 시각")
-    status: str = Field(..., description="고지서 발행 상태")
 
 class CctvViolationData(BaseSchema):
     items: List[CctvViolationItem] = Field(..., description="비정상주행 이벤트 정보")
@@ -251,6 +250,7 @@ class ViolationDetailData(BaseSchema):
     violation_name: str = Field(..., description="비정상주행 이벤트 타입명")
     detected_at: datetime = Field(..., description="비정상주행 이벤트 감지시각")
     law: Optional[str] = Field(None, description="비정상주행 이벤트 관계법령")
+    notice_number: Optional[str] = Field(None, description="고지서 번호")
     media_files: Dict[str, str] = Field(..., description="미디어 파일 S3 경로 (key: file_type, value: S3 URL)")
 
 class ViolationDetailResponse(BaseSchema):
@@ -267,6 +267,7 @@ class ViolationDetailResponse(BaseSchema):
                     "violationName": "방향지시등 불이행",
                     "detectedAt": "2025-11-02T10:26:58.293157",
                     "law": "도로교통법 제 1조 2항",
+                    "noticeNumber": "NT-2025-000003",
                     "mediaFiles": {
                         "scene": "2025/11/02/violation_123_scene.jpg",
                         "plate": "2025/11/02/violation_123_plate.jpg",
