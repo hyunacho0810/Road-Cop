@@ -36,14 +36,8 @@ async def dashboard_ws(
     # 2) 접속 수락 및 채널 등록
     await ws_manager.connect(station_id, websocket)
 
-    # 3) 최초 스냅샷(오늘 집계) 내려주기
+    # 3) 연결 성공 메시지 전송
     try:
-        response = station_snapshot(db, station_id)
-
-        await websocket.send_json({
-            "type": "data",
-            "payload": response,
-        })
         await websocket.send_json({"type": "server", "payload": {"message": "connected"}})
     except Exception as e:
         # 스냅샷 에러 시에도 연결은 유지
