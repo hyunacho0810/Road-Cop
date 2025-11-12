@@ -7,18 +7,16 @@ export default function OnboardingPage() {
   return (
     <div className="flex flex-col gap-4">
       <h1>OnboardingPage</h1>
-      {/* TODO: UI 작업용 임시 버튼 -> 구현 후 삭제 필요 */}
-      <div>
-      <Button onClick={() => navigate('/login')}>Login</Button>
-      <Button onClick={() => navigate('/dashboard')}>Dashboard</Button>
-      <Button onClick={() => navigate('/dashboard/violations')}>Violations</Button>
-      <Button onClick={() => navigate('/dashboard/violations/1')}>Violation Detail</Button>
-      <Button onClick={() => navigate('/search')}>Search</Button>
-      <Button onClick={() => navigate('/video-qr')}>Video QR</Button>
-      <Button onClick={() => navigate('/error')}>Error</Button>
-      <Button onClick={() => navigate('/not-found')}>Not Found</Button>
-      <Button onClick={() => navigate('/loading')}>Loading</Button>
-      <Button onClick={() => navigate('/common')}>Common</Button>
+      {/* 개발용 네비게이션 버튼 */}
+      <div className="flex flex-wrap gap-2 justify-center">
+        <Button onClick={() => navigate('/login')}>Login</Button>
+        <Button onClick={() => navigate('/dashboard')}>Dashboard</Button>
+        <Button onClick={() => navigate('/dashboard/violations/1')}>Violation List</Button>
+        <Button onClick={() => navigate('/search')}>Search</Button>
+        <Button onClick={() => navigate('/video-qr')}>Video QR</Button>
+        <Button onClick={() => navigate('/error')}>Error</Button>
+        <Button onClick={() => navigate('/dev/loading')}>Loading</Button>
+        <Button onClick={() => navigate('/dev/common')}>Common</Button>
       </div>
     </div>
   )

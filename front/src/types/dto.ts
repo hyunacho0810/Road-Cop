@@ -1,4 +1,4 @@
-import { z } from "zod"
+import { CCTVInfo, StationInfo, TotalViolationType, ViolationType, ViolationTypeCode } from "./schema"
 
 /**
  * 경찰서 정보 DTO
@@ -9,75 +9,170 @@ import { z } from "zod"
   }
 
  */
-export const LoginRequestDTO = z.object({
-  stationCode: z.string(),
-  password: z.string(),
-})
+export interface LoginRequestDTO {
+  stationCode: string
+  password: string
+}
 
-export type LoginRequestDTO = z.infer<typeof LoginRequestDTO>
+export interface LoginResponseDTO {
+  accessToken: string
+  refreshToken: string
+  station: StationInfo
+}
+
+
+
+/**
+ * 비정상주행 타입 정보 DTO
+ */
+
+export interface ViolationListRequestDTO {
+  cctvId: number
+  page: number
+  size: number
+}
+
+
+export interface ViolationEvent {
+  violationId: number,
+  violationCode: string,
+  carNumber: string,
+  violationName: string,
+  detectedAt: string,
+  noticeNumber: string
+}
+
+export interface ViolationListResponseDTO {
+  cctvName:string
+  items: ViolationEvent[]
+  total: number
+  page: number
+  size: number
+  totalPages: number
+}
+
+export interface ViolationDetailRequestDTO {
+  cctvId: number,
+  violationId: number
+}
+
+export interface ViolationDetailResponseDTO {
+  noticeNumber: string,
+  code: string,
+  carNumber: string,
+  violationName: string,
+  detectedAt: string,
+  law: string | null,
+  mediaFiles: {
+    sceneImage: string,
+    plateImage: string,
+    carImage: string
+  }
+}
 
 
 /**
  * CCTV 정보 DTO
  */
 
-
-/**
- * 비정상주행 타입 정보 DTO
- */
-export const ViolationListRequestDTO = z.object({
-  cctvId: z.number(),
-  page: z.number(),
-  size: z.number(),
-})
-
-export type ViolationListRequestDTO = z.infer<typeof ViolationListRequestDTO>
-
-export const ViolationListResponseDTO = z.object({
-  items: z.array(z.object({
-    violationId: z.number(),
-    violationCode: z.string(),
-    carNumber: z.string(),
-    violationName: z.string(),
-    detectedAt: z.string(),
-  })),
-  total: z.number(),
-  page: z.number(),
-  size: z.number(),
-  totalPages: z.number(),
-})
-
-export type ViolationListResponseDTO = z.infer<typeof ViolationListResponseDTO>
-/**
- * CCTV가 감지한 비정상주행 이벤트 DTO
- */
-
-/**
- * 관계 데이터를 포함한 비정상주행 이벤트 DTO
- */
-
+export interface CCTVInfo {
+  id: number,
+  name: string,
+  xCoord: number,
+  yCoord: number,
+  externalUrl: string,
+  total: number,
+  byType: ViolationTypeCode[]
+}
 
 
 /**
- * 비정상주행 관련 영상/이미지 파일 정보 DTO
+ * 대시보드 정보 DTO
  */
-
-
-/**
- * TCS 경찰교통전산을 가정한 차량 정보 DTO
- */
-
+export interface DashboardResponseDTO {
+  cctvList: CCTVInfo[],
+  typeList: ViolationType[],
+  status: TotalViolationType
+}
 
 /**
  * S3에 저장된 비정상주행 이벤트 영상 조회를 위한 QR코드 정보 DTO
  */
+export interface VideoQRNoticeRequestDTO {
+  noticeId: string,
+  qrToken: string
+}
+
+export interface VideoQRNoticeResponseDTO {
+  noticeNumber: string,
+  videoUrl: string,
+  expiresAt: string
+}
 
 
 /**
  * 비정상주행 이벤트를 기반으로 발급되는 고지서 정보 DTO
  */
 
+export interface NoticeDetailRequestDTO {
+  noticeNumber: string
+}
+
+export interface NoticeDetailResponseDTO {
+  detectedAt: string,
+  dueDate: string,
+  fineAmount: number,
+  licensePlate: string,
+  name: string,
+  address: string,
+  phoneNumber: string,
+  law: string,
+  mediaFiles: {
+    CAR_IMG: string,
+    PLATE_IMG: string,
+    SCENE_IMG: string,
+    VIDEO: string
+    },
+  noticeId: number,
+  noticeNumber: string,
+  status: string,
+  violationId: number,
+  violationType: string
+}
+
 
 /**
- * 관계 데이터를 포함한 고지서 정보 DTO
+ * 영상 QR 정보 DTO
  */
+
+export interface VideoQRRequestDTO {
+  noticeId: number,
+  qrToken: string
+}
+
+export interface VideoQRResponseDTO {
+  noticeNumber: string,
+  videoUrl: string,
+  dueDate: string
+}
+
+/** 
+ * WebSocket 정보 DTO
+ */
+export interface DashboardSocketData {
+  todayTotal: number // 경찰서 전체 이벤트 수
+  todayByType: {
+    typeCode: string
+    typeName: string
+    count: number
+  }
+  updatedCctv: {
+    id: number
+    total: number
+    byType: {
+      typeCode: string
+      typeName: string
+      count: number
+    }
+  }
+}

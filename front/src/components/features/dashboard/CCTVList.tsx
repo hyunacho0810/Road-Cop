@@ -1,11 +1,12 @@
 import { ScrollArea } from "@/components/ui/scroll-area"
 import { Separator } from "@/components/ui/separator"
 import Typography from "@/components/ui/typography"
-import { CCTVListDataProps } from "@/mocks/data/CCTV"
 import { VideoIcon } from "lucide-react"
 import { Fragment } from "react/jsx-runtime"
+import { CCTVInfo } from "@/types/dto"
 
-interface CCTVListProps extends CCTVListDataProps {
+interface CCTVListProps {
+  cctvList: CCTVInfo[]
   onCctvClick?: (cctvId: number) => void
 }
 
@@ -30,7 +31,7 @@ export default function CCTVList({ cctvList, onCctvClick }: Readonly<CCTVListPro
                     onCctvClick?.(item.id)
                   }}
                 >
-                  <Typography type="small">{item.cctvName}</Typography>
+                  <Typography type="small">{item.name}</Typography>
                   <VideoIcon className="w-5 h-5 text-default-black opacity-80" />
                 </button>
                 <Separator />

@@ -3,8 +3,7 @@ import Typography from "@/components/ui/typography"
 import { dev } from "@/lib/dev"
 
 interface CCTVSectionProps {
-  cctvId?: string
-  cctvKind?: string
+  cctvUrl?: string
   /**
    * @description transform-origin의 X 좌표 (기본값: 50%)
    * @example "50%" - 중앙, "30%" - 왼쪽으로, "70%" - 오른쪽으로
@@ -33,22 +32,14 @@ interface CCTVSectionProps {
 }
 
 export default function CCTVSection({
-  cctvId = "",
-  cctvKind = "",
+  cctvUrl, 
   originX = "50%",
   originY = "30%",
   translateX = "0px",
   translateY = "-60px",
   extraHeight = "300px"
 }: Readonly<CCTVSectionProps> = {}) {
-  const cctvUrl = import.meta.env.VITE_CCTV_URL
 
-  /**
-   * @description API Key 필요 없음을 확인
-   */
-  dev.log("cctvId", cctvId)
-  dev.log("cctvKind", cctvKind)
-  const videoUrl = `${cctvUrl}?key=&cctvid=${cctvId}&kind=${cctvKind}`
   const containerRef = useRef<HTMLDivElement>(null)
   const [isFallback, setIsFallback] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
@@ -83,7 +74,7 @@ export default function CCTVSection({
         {/* iframe: 부모 크기에 맞춰 렌더링 */}
         <iframe
           title="video"
-          src={videoUrl}
+          src={cctvUrl}
           className="absolute left-0 top-0 w-full"
           style={{
             height: `calc(100% + ${extraHeight})`, // 컨테이너보다 높게 설정하여 아래 컨텐츠도 보이도록
@@ -96,7 +87,7 @@ export default function CCTVSection({
       {/* 전체화면 상태가 하단 컨텐츠 표시 */}
       {!isFullscreen && (
         <div className="p-2">
-          {isFallback || cctvId === "" || cctvKind === "" ? (
+          {isFallback || cctvUrl === "" ? (
             <Typography type="small" className="text-default-black">
               현재 CCTV 영상을 불러올 수 없습니다.
             </Typography>

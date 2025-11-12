@@ -77,7 +77,11 @@ function PaginationPrevious({
       {...props}
     >
       <ChevronLeftIcon />
+<<<<<<< HEAD
       <span className="hidden sm:block">Previous</span>
+=======
+      <span className="hidden sm:block">이전</span>
+>>>>>>> 8408eb8a9e40ff0310495264713b6111123c72cf
     </PaginationLink>
   )
 }
@@ -93,7 +97,11 @@ function PaginationNext({
       className={cn("gap-1 px-2.5 sm:pr-2.5", className)}
       {...props}
     >
+<<<<<<< HEAD
       <span className="hidden sm:block">Next</span>
+=======
+      <span className="hidden sm:block">다음</span>
+>>>>>>> 8408eb8a9e40ff0310495264713b6111123c72cf
       <ChevronRightIcon />
     </PaginationLink>
   )

@@ -3,7 +3,7 @@ import Typography from "@/components/ui/typography"
 
 const LoginPage = () => {
   return (
-    <div className="page-body h-screen">
+    <>
       {/* 로고 및 타이틀 부분 */}
       <div className="flex flex-col items-center justify-center py-2">
         <img src="/images/road-cop.png" alt="logo" width="150vw" />
@@ -16,7 +16,7 @@ const LoginPage = () => {
 
       {/* 로그인 폼 부분 */}
       <LoginForm />
-    </div>
+    </>
   )
 }
 

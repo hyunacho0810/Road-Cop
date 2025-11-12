@@ -4,7 +4,8 @@ import { useEffect, useRef, useState } from "react"
 import { Video } from "lucide-react"
 import { getCCTVIcon } from "@/utils/getCCTVIcon"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
-import { CCTVListDataProps } from "@/mocks/data/CCTV"
+import { CCTVInfo } from "@/types/dto"
+// import { CCTVListDataProps } from "@/mocks/data/CCTV"
 
 /**
  * @description 카카오맵 라이브러리 사용
@@ -13,7 +14,8 @@ import { CCTVListDataProps } from "@/mocks/data/CCTV"
  * @see {@link https://apis.map.kakao.com/web/sample/mapRelayout/}
  */
 
-interface CCTVMapProps extends CCTVListDataProps {
+interface CCTVMapProps {
+  cctvList: CCTVInfo[]
   selectedCctvId?: number | null
   onCctvClick?: (cctvId: number) => void
 }
@@ -40,11 +42,11 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
     // 차이에 따라 적절한 level 계산 (경험적 공식)
     // level이 높을수록(숫자가 클수록) 더 넓은 범위를 보여줌
     // 서울 지역 CCTV 데이터에 맞게 조정
-    if (maxDiff > 0.15) return 7
-    if (maxDiff > 0.08) return 6
-    if (maxDiff > 0.04) return 5
-    if (maxDiff > 0.02) return 4
-    if (maxDiff > 0.01) return 3
+    if (maxDiff > 0.15) return 8
+    if (maxDiff > 0.08) return 7
+    if (maxDiff > 0.04) return 6
+    if (maxDiff > 0.02) return 5
+    if (maxDiff > 0.01) return 4
     return 2
   }
 
@@ -150,7 +152,7 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
     >
       {/* CCTV 아이콘 오버레이 */}
       {cctvList.map((cctv) => {
-        const { color } = getCCTVIcon(cctv.totalcount)
+        const { color } = getCCTVIcon(cctv.total)
         const isSelected = selectedCctvId === cctv.id
 
         return (
@@ -171,7 +173,7 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
                 </button>
               </TooltipTrigger>
               <TooltipContent noPortal={true}>
-                <p>{cctv.cctvName}</p>
+                <p>{cctv.name}</p>
               </TooltipContent>
             </Tooltip>
           </CustomOverlayMap>
