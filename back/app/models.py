@@ -47,7 +47,7 @@ class ViolationType(Base):
     __table_args__ = {"comment": "비정상주행의 타입 정보"}
 
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
-    # 위반코드: [NO_TURN_SIGNAL, SOLID_LINE_CHANGE, SIMULTANEOUS_LANE_CHANGE, LANE_CROSSING, DOUBLE_LANE_CHANGE, CONGESTED_LANE_CHANGE, UNSAFE_DISTANCE_CHANGE]
+    # 위반코드: [SOLID_LINE_CHANGE, SIMULTANEOUS_LANE_CHANGE, LANE_CROSSING, DOUBLE_LANE_CHANGE, CONGESTED_LANE_CHANGE, UNSAFE_DISTANCE_CHANGE]
     code = Column(String(50), nullable=False, comment="비정상주행 코드")
     # 위반명: [방향지시등 불이행, 실선구간 차선변경, 동시 차로변경, 차선 물기, 2개 차로 연속 변경, 정체구간 차선변경, 안전거리 미확보 차선변경]
     violation_name = Column(String(100), nullable=False, comment="비정상주행 이름")
@@ -121,6 +121,7 @@ class Notice(Base):
     violation_fk = Column(Integer, ForeignKey("violation_event.id"), comment="비정상주행 이벤트 FK")
     station_fk = Column(Integer, ForeignKey("police_station.id"), comment="경찰서 FK")
     car_fk = Column(String(20), ForeignKey("car_info.id"), comment="차량번호 FK")
+    # 고지서 번호 : RN-{YYYYMMDD}-{위반 타입}-{해당 일자 해당 위반 타입 일련번호}
     notice_number = Column(String(50), nullable=False, unique=True, comment="고지서 번호")
     due_date = Column(TIMESTAMP, nullable=False, comment="과태료 납부 기한")
     created_at = Column(TIMESTAMP, nullable=False, server_default=func.now())
