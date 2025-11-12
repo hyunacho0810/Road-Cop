@@ -10,7 +10,7 @@ from botocore.exceptions import ClientError
 
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
-from app.utils.auth_utils import CurrentStation, get_current_station
+from app.utils.auth_utils import CurrentStation, get_current_station, generate_qr_token
 from app.utils.ws_manager import ws_manager
 from app.utils.timebox import today_range
 
@@ -331,7 +331,7 @@ async def complete_upload(
     if event.cctv_fk != payload["cctv_id"]:
         raise HTTPException(403, "해당 이벤트에 대한 권한이 없습니다.")
 
-    if event.status != "uploading":
+    if event.status != "PENDING":
         raise HTTPException(400, "업로드 중인 이벤트가 아닙니다.")
 
     # 2. 미디어 파일 조회 및 S3 존재 여부 체크
@@ -385,6 +385,19 @@ async def complete_upload(
     db.commit()
     db.refresh(event)
     db.refresh(notice)
+
+    # 6. Video QR 생성
+    new_notice = db.query(Notice).filter(Notice.notice_number == notice_number).first()
+
+    qr_row = generate_qr_token()
+    qr = VideoQR(
+        qr_token=qr_row["qr_token"],
+        notice_fk=new_notice.id,
+        expires_at=qr_row["expires_at"],
+        created_at=qr_row["created_at"]
+    )
+    db.add(qr)
+    db.commit()
 
     return CompleteUploadResponse(
         success=True,
