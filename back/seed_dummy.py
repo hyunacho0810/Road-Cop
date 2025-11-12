@@ -210,7 +210,7 @@ with engine.begin() as conn:
                 cctv_fk=cctv_id,
                 license_plate=plate,
                 detected_at=detected_at,
-                status="SUCCEED",  # default PENDING > notice 생성되면 SUCCEED로 업데이트
+                status="PENDING",  # default PENDING > notice 생성되면 SUCCEED로 업데이트
                 expiration_date=(detected_now + timedelta(days=60)).date(),
                 created_at=func.now(),
                 updated_at=func.now(),
@@ -222,33 +222,34 @@ with engine.begin() as conn:
     # ----------------------------------------
     # 6) media_file: 각 이벤트마다 video 1개 + image 1개
     # ----------------------------------------
+    detected_today=detected_at.strftime("%Y/%m/%d")
     media_rows = []
     for tag, ev_id in tag_to_event_id.items():
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "VIDEO",
-            "file_path_s3": "2025/11/11/violation_{tag}_video.mp4",
+            "file_path_s3": f"{detected_today}/violation_{tag}_video.mp4",
             "file_size": 1_048_576,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "SCENE_IMG",
-            "file_path_s3": "2025/11/11/violation_{tag}_scene.jpg",
+            "file_path_s3": f"{detected_today}/violation_{tag}_scene.jpg",
             "file_size": 102_400,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "PLATE_IMG",
-            "file_path_s3": "2025/11/11/violation_{tag}_plate.jpg",
+            "file_path_s3": f"{detected_today}/violation_{tag}_plate.jpg",
             "file_size": 51_200,
             "created_at": func.now(),
         })
         media_rows.append({
             "violation_fk": ev_id,
             "file_type": "CAR_IMG",
-            "file_path_s3": "2025/11/11/violation_{tag}_car.jpg",
+            "file_path_s3": f"{detected_today}/violation_{tag}_car.jpg",
             "file_size": 3_600,
             "created_at": func.now(),
         })
@@ -263,7 +264,7 @@ with engine.begin() as conn:
         ("E2", f"RN-{detected_date}-3-000001"),
         ("E3", f"RN-{detected_date}-3-000002"),
         ("E4", f"RN-{detected_date}-4-000001"),
-        ("E5", f"RN-{detected_date}-5-000001"),
+        # ("E5", f"RN-{detected_date}-5-000001"),
     ]
 
     succeed_event_ids = []
@@ -340,7 +341,7 @@ with engine.begin() as conn:
         conn.execute(
             update(violation_event)
             .where(violation_event.c.id.in_(succeed_event_ids))
-            .values(status="succeed", updated_at=func.now())
+            .values(status="SUCCEED", updated_at=func.now())
         )
 
 print("✅ SQLAlchemy(Core)로 PostgreSQL 더미데이터 삽입 완료!")

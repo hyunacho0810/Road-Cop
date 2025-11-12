@@ -435,6 +435,7 @@ def get_cctv_violations(
         ViolationEvent.license_plate,
         ViolationType.violation_name,
         ViolationEvent.detected_at,
+        ViolationEvent.status,  # Add status to the query
         Notice.notice_number
     ).join(
         ViolationType, ViolationEvent.type_fk == ViolationType.id
@@ -468,13 +469,13 @@ def get_cctv_violations(
     # 결과 변환
     items = [
         CctvViolationItem(
-            violation_id=result.id,
-            notice_number=result.notice_number,
-            violation_code=result.code,
-            car_number=result.license_plate,
-            violation_name=result.violation_name,
-            detected_at=result.detected_at,
-            status=result.status,
+            violation_id=result[0],  # id
+            notice_number=result[6],  # notice_number (added after status)
+            violation_code=result[1],  # code
+            car_number=result[2],  # license_plate
+            violation_name=result[3],  # violation_name
+            detected_at=result[4],  # detected_at
+            status=result[5],  # status (newly added column)
         ) for result in results
     ]
 
