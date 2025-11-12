@@ -141,6 +141,21 @@ export interface NoticeDetailResponseDTO {
 }
 
 
+/**
+ * 영상 QR 정보 DTO
+ */
+
+export interface VideoQRRequestDTO {
+  noticeId: number,
+  qrToken: string
+}
+
+export interface VideoQRResponseDTO {
+  noticeNumber: string,
+  videoUrl: string,
+  dueDate: string
+}
+
 /** 
  * WebSocket 정보 DTO
  */
