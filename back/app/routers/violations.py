@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from app.utils.auth_utils import CurrentStation, get_current_station, generate_qr_token
 from app.utils.ws_manager import ws_manager
-from app.utils.timebox import today_range
+from app.utils.timebox import seoul_tz, now_seoul, today_range
 
 
 from app.database import get_db
@@ -38,12 +38,10 @@ from app.schemas.violation import (
 )
 from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
 from app.services.s3_service import S3Service
-from seed_dummy import car_info
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
 
 s3_service = S3Service()
-
 
 @router.post(
     "/",
@@ -85,7 +83,7 @@ async def create_violation_event(
         raise HTTPException(status_code=404, detail="활성화된 CCTV를 찾을 수 없습니다.")
 
     # 4. CCTV 마지막 통신 시각 업데이트
-    cctv.last_heartbeat = datetime.now(timezone.utc)
+    cctv.last_heartbeat = now_seoul
 
     # 5. 위반 유형 조회
     violation_type = db.query(ViolationType).filter(
@@ -120,7 +118,7 @@ async def create_violation_event(
         detected_at=detected_time,
         status='PENDING',
         expiration_date=detected_time + timedelta(days=60),
-        created_at=datetime.now(timezone.utc)
+        created_at=now_seoul
     )
     db.add(violation_event)
     db.flush()
@@ -157,7 +155,6 @@ async def create_violation_event(
         expiration=600,
         content_type="image/jpeg",
     )
-    now_utc = datetime.now(timezone.utc)
 
     # 11 . 미디어 파일 메타데이터 생성
     media_files = [
@@ -166,28 +163,28 @@ async def create_violation_event(
             file_type='VIDEO',
             file_path_s3=video_key,
             file_size=request.video_size,
-            created_at=now_utc
+            created_at=now_seoul
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='SCENE_IMG',
             file_path_s3=scene_key,
             file_size=request.scene_image_size,
-            created_at=now_utc
+            created_at=now_seoul
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='PLATE_IMG',
             file_path_s3=plate_key,
             file_size=request.plate_image_size,
-            created_at=now_utc
+            created_at=now_seoul
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='CAR_IMG',
             file_path_s3=car_key,
             file_size=request.car_image_size,
-            created_at=now_utc
+            created_at=now_seoul
         )
     ]
 
@@ -275,7 +272,7 @@ async def create_violation_event(
         data=CreateViolationData(
             violation_id=violation_id,
             status="PENDING",
-            expires_at=(now_utc + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
+            expires_at=(now_seoul + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
             uploads=UploadUrls(
                 video=UploadUrlInfo(
                     upload_url=video_upload_url,
@@ -306,7 +303,7 @@ async def create_violation_event(
                 type=violation_type.violation_name,
                 fine_amount=violation_type.fine_amount
             ),
-            created_at=violation_event.created_at.isoformat() + "Z"
+            created_at=violation_event.created_at.replace(tzinfo=seoul_tz).isoformat() + "Z"
         )
     )
 
@@ -357,16 +354,14 @@ async def complete_upload(
         raise HTTPException(500, "CCTV 정보를 찾을 수 없습니다.")
 
     # 4. 이벤트 상태 업데이트 + Notice 생성 (한 트랜잭션)
-    now_utc = datetime.now(timezone.utc)
-
     # 상태 업데이트 (created_at은 건들지 않음)
     event.status = "SUCCEED"
-    event.updated_at = now_utc  # onupdate=func.now() 있어서 commit 시 DB가 찍어주긴 하지만, 명시적으로 넣어도 무방
+    event.updated_at = now_seoul  # onupdate=func.now() 있어서 commit 시 DB가 찍어주긴 하지만, 명시적으로 넣어도 무방
 
     # notice_number 생성
     notice_number = generate_notice_number(
         violation_type=event.type_fk,
-        now=now_utc,
+        now=now_seoul,
         db=db
     )
 
@@ -375,15 +370,15 @@ async def complete_upload(
     # 차량 정보가 DB에 존재하는지 조회 후 없으면 임시 운전자 추가
     if not car:
         db.add(CarInfo(id=event.license_plate))
-
+        
     notice = Notice(
         violation_fk=event.id,
         station_fk=cctv.station_fk,
         car_fk=event.license_plate,    # CarInfo.id = 차량번호 라는 전제 하에 OK
         notice_number=notice_number,
-        due_date=now_utc + timedelta(days=30),
-        created_at=now_utc,
-        expires_at=now_utc + timedelta(days=30),
+        due_date=now_seoul + timedelta(days=30),
+        created_at=now_seoul,
+        expires_at=now_seoul + timedelta(days=30),
     )
     db.add(notice)
 
@@ -558,7 +553,7 @@ async def search_violations(
             license_plate=violation.license_plate,
             violation_type=violation.violation_type.violation_name,
             fine_amount=violation.violation_type.fine_amount,
-            detected_at=violation.detected_at.replace(tzinfo=timezone.utc).isoformat(),
+            detected_at=violation.detected_at.replace(tzinfo=seoul_tz).isoformat(),
             due_date=notice.due_date.isoformat() if notice.due_date else None,
             status=violation.status,
             media_files=media_files,
