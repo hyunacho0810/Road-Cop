@@ -1,46 +1,37 @@
 # app/utils/ws_manager.py
 from __future__ import annotations
-from typing import Dict, Set
-from fastapi import WebSocket
-import anyio
+from typing import Dict, Any
+
+from app.socket_server import sio   # Socket.IO 서버 인스턴스 가져오기
 
 class WSManager:
-    def __init__(self):
-        # station_id -> set(WebSocket)
-        self._groups: Dict[int, Set[WebSocket]] = {}
-        self._lock = anyio.Lock()
+    """
+    예전에는 station_id마다 WebSocket 객체 set을 들고 있었지만,
+    이제는 Socket.IO의 room 기능을 사용해 station별 방에 emit만 해주면 됨.
+    """
 
-    async def connect(self, station_id: int, websocket: WebSocket):
-        await websocket.accept()
-        async with self._lock:
-            self._groups.setdefault(station_id, set()).add(websocket)
+    @staticmethod
+    def _room_name(station_id: int) -> str:
+        return f"station_{station_id}"
 
-    def disconnect(self, station_id: int, websocket: WebSocket):
-        group = self._groups.get(station_id)
-        if group and websocket in group:
-            group.remove(websocket)
-            if not group:
-                self._groups.pop(station_id, None)
+    async def broadcast_json(self, station_id: int, message: Dict[str, Any]):
+        room = self._room_name(station_id)
+        await sio.emit("message", message, room=room)
 
-    async def broadcast_json(self, station_id: int, message: dict):
+    async def broadcast_event(self, station_id: int, payload: Dict[str, Any]):
         """
-        해당 station_id에 연결된 모든 소켓으로 JSON 전송.
-        죽은 연결은 정리.
+        기존과 동일하게:
+        {
+          "type": "update",
+          "payload": { ... }
+        }
+        형태로 내려주되 channel만 Socket.IO로 바뀜
         """
-        async with self._lock:
-            group = self._groups.get(station_id, set()).copy()
-
-        dead = []
-        for ws in group:
-            try:
-                await ws.send_json(message)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.disconnect(station_id, ws)
-
-    async def broadcast_event(self, station_id: int, payload: dict):
-        """이벤트 갱신 푸시용 메서드"""
-        await self.broadcast_json(station_id, {"type": "update", "payload": payload})
+        room = self._room_name(station_id)
+        await sio.emit(
+            "update",
+            {"type": "update", "payload": payload},
+            room=room,
+        )
 
 ws_manager = WSManager()

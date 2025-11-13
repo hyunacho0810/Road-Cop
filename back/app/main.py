@@ -13,19 +13,21 @@ from app.database import engine
 import uvicorn
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
 # from app.utils.mqtt_manager import mqtt_client
+from app.socket_server import sio
+import socketio
 
 # 라우터 import 추가
-from app.routers import auth, violations, notices, dashboards, ws_dashboard, violations_mqtt
+from app.routers import auth, violations, notices, dashboards, violations_mqtt
 
 ENV = os.getenv("ENV", "development")
 
-app = FastAPI(
+fastapi_app = FastAPI(
     docs_url="/docs" if ENV == "development" else None,
     redoc_url="/redoc" if ENV == "development" else None,
     openapi_url="/openapi.json" if ENV == "development" else None
 )
 
-app.add_middleware(
+fastapi_app.add_middleware(
     ProxyHeadersMiddleware,
     trusted_hosts=["k13a302.p.ssafy.io", "roadcop.store", "localhost"]
 )
@@ -39,7 +41,7 @@ origins = [
 # mqtt_client.init_app(app)
 
 # CORS 설정
-app.add_middleware(
+fastapi_app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
@@ -48,7 +50,7 @@ app.add_middleware(
 )
 
 # 422 Validation Error
-@app.exception_handler(RequestValidationError)
+@fastapi_app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
     """
     Validation 에러를 사용자 친화적 메시지로 변환
@@ -100,7 +102,7 @@ async def validation_exception_handler(request: Request, exc: RequestValidationE
     )
 
 # 400, 404, 403, 500 등 HTTP Exception
-@app.exception_handler(StarletteHTTPException)
+@fastapi_app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     return JSONResponse(
         status_code=exc.status_code,
@@ -114,7 +116,7 @@ async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     )
 
 # 500 Unhandled Exception
-@app.exception_handler(Exception)
+@fastapi_app.exception_handler(Exception)
 async def general_exception_handler(request: Request, exc: Exception):
     print(f"Unhandled error: {exc}")  # 로그 남기기
     return JSONResponse(
@@ -129,19 +131,17 @@ async def general_exception_handler(request: Request, exc: Exception):
     )
 
 # 라우터 등록 추가
-app.include_router(auth.router)
-app.include_router(violations.router)
-app.include_router(notices.router)
-app.include_router(dashboards.router)
-app.include_router(ws_dashboard.router)
+fastapi_app.include_router(auth.router)
+fastapi_app.include_router(violations.router)
+fastapi_app.include_router(notices.router)
+fastapi_app.include_router(dashboards.router)
 
-
-@app.get("/")
+@fastapi_app.get("/")
 async def root():
     return {"health_status": "ok"}
 
 
-@app.get("/api/v1/mqtt/status")
+@fastapi_app.get("/api/v1/mqtt/status")
 async def mqtt_status():
     """MQTT 연결 상태 확인"""
     return {
@@ -152,6 +152,11 @@ async def mqtt_status():
             "version": "MQTTv311"
         }
     }
+
+app = socketio.ASGIApp(
+    socketio_server=sio,
+    other_asgi_app=fastapi_app
+    )
 
 # 터미널에 "python main.py" 입력하면 서버 실행
 if __name__ == "__main__" :
