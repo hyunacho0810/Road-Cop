@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
 from app.utils.auth_utils import CurrentStation, get_current_station, generate_qr_token
 from app.utils.ws_manager import ws_manager
-from app.utils.timebox import seoul_tz, now_seoul, today_range
+from app.utils.timebox import today_range
 
 
 from app.database import get_db
@@ -84,7 +84,7 @@ async def create_violation_event(
         raise HTTPException(status_code=404, detail="활성화된 CCTV를 찾을 수 없습니다.")
 
     # 4. CCTV 마지막 통신 시각 업데이트
-    cctv.last_heartbeat = now_seoul
+    cctv.last_heartbeat = datetime.now(timezone.utc)
 
     # 5. 위반 유형 조회
     violation_type = db.query(ViolationType).filter(
@@ -119,7 +119,7 @@ async def create_violation_event(
         detected_at=detected_time,
         status='PENDING',
         expiration_date=detected_time + timedelta(days=60),
-        created_at=now_seoul
+        created_at=datetime.now(timezone.utc)
     )
     db.add(violation_event)
     db.flush()
@@ -164,28 +164,28 @@ async def create_violation_event(
             file_type='VIDEO',
             file_path_s3=video_key,
             file_size=request.video_size,
-            created_at=now_seoul
+            created_at=datetime.now(timezone.utc)
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='SCENE_IMG',
             file_path_s3=scene_key,
             file_size=request.scene_image_size,
-            created_at=now_seoul
+            created_at=datetime.now(timezone.utc)
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='PLATE_IMG',
             file_path_s3=plate_key,
             file_size=request.plate_image_size,
-            created_at=now_seoul
+            created_at=datetime.now(timezone.utc)
         ),
         MediaFile(
             violation_fk=violation_id,
             file_type='CAR_IMG',
             file_path_s3=car_key,
             file_size=request.car_image_size,
-            created_at=now_seoul
+            created_at=datetime.now(timezone.utc)
         )
     ]
 
@@ -273,7 +273,7 @@ async def create_violation_event(
         data=CreateViolationData(
             violation_id=violation_id,
             status="PENDING",
-            expires_at=(now_seoul + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
+            expires_at=(datetime.now(timezone.utc) + timedelta(hours=1)).isoformat().replace("+00:00", "Z"),
             uploads=UploadUrls(
                 video=UploadUrlInfo(
                     upload_url=video_upload_url,
@@ -304,7 +304,7 @@ async def create_violation_event(
                 type=violation_type.violation_name,
                 fine_amount=violation_type.fine_amount
             ),
-            created_at=violation_event.created_at.replace(tzinfo=seoul_tz).isoformat() + "Z"
+            created_at=violation_event.created_at.replace().isoformat() + "Z"
         )
     )
 
