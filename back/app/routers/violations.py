@@ -16,7 +16,7 @@ from app.utils.timebox import seoul_tz, now_seoul, today_range
 
 
 from app.database import get_db
-from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR, CarInfo
+from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
 from app.utils.auth_utils import verify_cctv_token
 from app.utils.violation_utils import verify_device_token, generate_notice_number, device_token_header
 from app.schemas.violation import (
@@ -38,6 +38,7 @@ from app.schemas.violation import (
 )
 from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
 from app.services.s3_service import S3Service
+from seed_dummy import car_info
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
 
@@ -370,7 +371,7 @@ async def complete_upload(
     # 차량 정보가 DB에 존재하는지 조회 후 없으면 임시 운전자 추가
     if not car:
         db.add(CarInfo(id=event.license_plate))
-        
+
     notice = Notice(
         violation_fk=event.id,
         station_fk=cctv.station_fk,
