@@ -1,8 +1,9 @@
 import { ChartConfig, ChartContainer, ChartTooltip, ChartTooltipContent } from "@/components/ui/chart"
 import Typography from "@/components/ui/typography"
-import { Label, Pie, PieChart } from "recharts"
-import type { LabelProps } from "recharts"
+import { Pie, PieChart } from "recharts"
 import { ViolationCodeList, ViolationCodeType } from "@/types/schema"
+import Odometer from "react-odometerjs"
+import 'odometer/themes/odometer-theme-default.css';
 
 // 팔레트: index.css의 사전 정의된 차트 색상 사용 (진한 1 -> 옅은 7)
 const chartPalette = [
@@ -17,29 +18,6 @@ const chartPalette = [
 
 type ViolationEventChartMode = "entire" | "cctv"
 
-const renderCenterLabel =
-  (value: number) =>
-  ({ viewBox }: LabelProps) => {
-    if (!viewBox) {
-      return null
-    }
-
-    const { cx, cy } = viewBox as Record<"cx" | "cy", number | undefined>
-    if (typeof cx !== "number" || typeof cy !== "number") {
-      return null
-    }
-
-    return (
-      <text x={cx} y={cy} textAnchor="middle" dominantBaseline="middle">
-        <tspan x={cx} y={cy} className="fill-foreground text-3xl font-bold">
-          {value.toLocaleString()}
-        </tspan>
-        <tspan x={cx} y={(cy || 0) + 24} className="fill-muted-foreground">
-          위반 건수
-        </tspan>
-      </text>
-    )
-  }
 
 interface ViolationEventChartProps {
   type?: ViolationEventChartMode
@@ -51,6 +29,9 @@ interface ViolationEventChartProps {
   todayTotal?: number
   total?: number
 }
+
+
+
 
 export default function ViolationEventChart({
   type = "entire",
@@ -91,7 +72,7 @@ export default function ViolationEventChart({
   }))
 
   /**
-   * 위반 코드별 건수 데이터 생성
+   * 차트 설정
    */
   const chartConfig: ChartConfig = {
     totalViolation: {
@@ -118,14 +99,21 @@ export default function ViolationEventChart({
           현재까지 탐지된 비정상 주행 내역이 없습니다
         </div>
       ) : (
-        <ChartContainer config={chartConfig} className="mx-auto aspect-square max-h-[250px]">
-          <PieChart>
-            <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-            <Pie data={chartData} dataKey="count" nameKey="code" innerRadius={60} strokeWidth={5}>
-              <Label content={renderCenterLabel(displayTotal)} />
-            </Pie>
-          </PieChart>
-        </ChartContainer>
+        <div className="relative mx-auto aspect-square max-h-[250px]">
+          <ChartContainer config={chartConfig} className="h-full w-full">
+            <PieChart>
+              <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+              <Pie data={chartData} dataKey="count" nameKey="code" innerRadius={60} strokeWidth={5} />
+            </PieChart>
+          </ChartContainer>
+          {/* Odometer를 차트 중앙에 오버레이 */}
+          <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center">
+            <div className="text-3xl font-bold text-foreground">
+              <Odometer value={displayTotal} format="(,ddd)" />
+            </div>
+            <div className="mt-1.5 text-sm text-muted-foreground">위반 건수</div>
+          </div>
+        </div>
       )}
 
       {/* 위반 코드별 건수 목록 렌더링 */}

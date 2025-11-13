@@ -39,7 +39,7 @@ export interface ViolationEvent {
   carNumber: string,
   violationName: string,
   detectedAt: string,
-  noticeNumber: string
+  noticeNumber: string | null
 }
 
 export interface ViolationListResponseDTO {
@@ -52,7 +52,6 @@ export interface ViolationListResponseDTO {
 }
 
 export interface ViolationDetailRequestDTO {
-  cctvId: number,
   violationId: number
 }
 
@@ -64,9 +63,9 @@ export interface ViolationDetailResponseDTO {
   detectedAt: string,
   law: string | null,
   mediaFiles: {
-    sceneImage: string,
-    plateImage: string,
-    carImage: string
+    SCENE_IMG: string,
+    PLATE_IMG: string,
+    CAR_IMG: string
   }
 }
 

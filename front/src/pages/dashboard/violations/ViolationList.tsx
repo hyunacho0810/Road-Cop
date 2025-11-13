@@ -1,59 +1,54 @@
-import {
-  Pagination,
-  PaginationContent,
-  PaginationItem,
-  PaginationLink,
-  PaginationNext,
-  PaginationPrevious,
-  PaginationEllipsis
-} from "@/components/ui/pagination"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import Typography from "@/components/ui/typography"
 import { Button } from "@/components/ui/button"
 import { ChevronLeft } from "lucide-react"
 import { useNavigate, useParams } from "react-router-dom"
-import { usePagination } from "@/hooks/usePagination"
-import { Dialog, DialogTrigger } from "@/components/ui/dialog"
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import ViolationDetailModal from "@/components/features/dashboard/ViolationDetailModal"
 import { formatTime } from "@/utils/format"
 import { useViolations } from "@/hooks/queries/useViolations"
+import { useServerPagination } from "@/hooks/usePagination"
 import { dev } from "@/lib/dev"
-import { ViolationEvent } from "@/types/dto"
 import Loading from "@/components/common/Loading"
-import ErrorPage from "@/pages/Error"
-import { emptyPaginationSource, PaginationSource } from "@/types/api"
 import { Empty, EmptyContent, EmptyTitle } from "@/components/ui/empty"
+import PaginationControls from "@/components/common/PaginationControls"
 
 export default function ViolationList() {
   const { cctvId } = useParams<{ cctvId: string }>()
   const cctvIdNumber = Number(cctvId)
   const navigate = useNavigate()
+  const pageSize = 8
 
   /**
-   * 위반 내역 데이터
+   * 위반 내역 데이터 (서버 사이드 페이지네이션)
+   * 초기 데이터 로드 (totalPages를 얻기 위해)
    */
-  const { data: violationsData, isLoading, error } = useViolations({ cctvId: cctvIdNumber, page: 1, size: 8 })
+  const { data: initialData } = useViolations({ 
+    cctvId: cctvIdNumber, 
+    page: 1, 
+    size: pageSize 
+  })
+
+  /**
+   * 서버 사이드 페이지네이션
+   */
+  const { currentPage, handlePageChange } = useServerPagination({
+    initialPage: 1,
+    totalPages: initialData?.totalPages ?? 1
+  })
+
+  /**
+   * 위반 내역 데이터 (서버 사이드 페이지네이션)
+   * currentPage가 변경되면 자동으로 API 재호출
+   */
+  const { data: violationsData, isLoading, error } = useViolations({ 
+    cctvId: cctvIdNumber, 
+    page: currentPage, 
+    size: pageSize 
+  })
   dev.log("violationsData", violationsData)
 
-  /**
-   * 페이지네이션 소스
-   */
-  const paginationSource: PaginationSource = violationsData
-    ? {
-        items: violationsData.items,
-        initialPage: violationsData.page,
-        size: violationsData.size,
-        totalPages: violationsData.totalPages
-      }
-    : emptyPaginationSource
-
-  const { currentPage, currentItems, visiblePages, startIndex, handlePageChange, canGoPrevious, canGoNext } =
-    usePagination({
-      items: paginationSource.items as ViolationEvent[],
-      initialPage: paginationSource.initialPage,
-      size: paginationSource.size,
-      totalPages: paginationSource.totalPages
-    })
+  const displayData = violationsData ?? initialData
 
   // 로딩 중인 경우
   if (isLoading) {
@@ -62,15 +57,15 @@ export default function ViolationList() {
 
   // 에러 발생 시
   if (error) {
-    return <ErrorPage />
+    throw error
   }
 
   // 데이터가 없는 경우
-  if (!violationsData) {
+  if (!displayData) {
     return null
   }
 
-  const { total, cctvName, size } = violationsData
+  const { total, cctvName, items, totalPages } = displayData
 
   // 뒤로가기
   const handleGoBack = () => {
@@ -95,7 +90,7 @@ export default function ViolationList() {
           </Typography>
         </div>
         {/* 위반 목록 */}
-        {currentItems.length === 0 ? (
+        {total === 0 ? (
           <Empty className="flex-col gap-2">
             <EmptyTitle>위반 내역 정보가 존재하지 않습니다.</EmptyTitle>
             <EmptyContent>돌아가시려면 좌측 상단의 뒤로가기 버튼을 클릭해주세요.</EmptyContent>
@@ -113,10 +108,10 @@ export default function ViolationList() {
             </TableRow>
           </TableHeader>
           <TableBody className="flex-1">
-            {Array.from({ length: size }, (_, index) => {
-              const violation = currentItems[index]
+            {Array.from({ length: pageSize }, (_, index) => {
+              const violation = items[index]
               // 최신 단속이 먼저 오므로 번호는 역순으로 계산
-              const rowNumber = total - startIndex - index
+              const rowNumber = total - (currentPage - 1) * pageSize - index
 
               // 데이터가 없는 경우 빈 행 렌더링 (레이아웃 유지를 위해)
               if (!violation) {
@@ -149,19 +144,27 @@ export default function ViolationList() {
               return (
                 <TableRow key={violation.violationId} className="py-4">
                   <TableCell className="font-medium py-4">{rowNumber}</TableCell>
-                  <TableCell className="py-4">{violation.noticeNumber}</TableCell>
+                  <TableCell className="py-4 min-w-[200px]">{violation.noticeNumber ?? "처리중인 데이터입니다."}</TableCell>
                   <TableCell className="py-4">{violation.carNumber}</TableCell>
                   <TableCell className="py-4">{violation.violationName}</TableCell>
                   <TableCell className="py-4">{formatTime(violation.detectedAt)}</TableCell>
                   <TableCell className="py-4">
-                    <Dialog>
-                      <DialogTrigger asChild>
-                        <Button variant="outline" size="sm">
-                          상세보기
-                        </Button>
-                      </DialogTrigger>
-                      <ViolationDetailModal cctvId={cctvIdNumber} violationId={violation.violationId} />
-                    </Dialog>
+                    {violation.noticeNumber ? (
+                      <Dialog>
+                        <DialogTrigger asChild>
+                          <Button variant="outline" size="sm" className="cursor-pointer min-w-[80px]">
+                            상세보기
+                          </Button>
+                        </DialogTrigger>
+                        <DialogTitle/>
+                        <DialogDescription/>
+                        <ViolationDetailModal violationId={violation.violationId} />
+                      </Dialog>
+                    ) : (
+                      <Button variant="outline" size="sm" disabled className="min-w-[80px]">
+                        처리중
+                      </Button>
+                    )}
                   </TableCell>
                 </TableRow>
               )
@@ -172,72 +175,12 @@ export default function ViolationList() {
       </div>
 
       {/* 페이지네이션 */}
-      {currentItems.length > 0 && (
-      <Pagination className="flex-shrink-0 mt-2">
-        <PaginationContent>
-          <PaginationItem>
-            <PaginationPrevious
-              href="#"
-              className="rounded-none"
-              onClick={(e) => {
-                e.preventDefault()
-                handlePageChange(currentPage - 1)
-              }}
-              style={{
-                pointerEvents: canGoPrevious ? "auto" : "none",
-                opacity: canGoPrevious ? 1 : 0.5
-              }}
-            />
-          </PaginationItem>
-          {visiblePages.map((page, index) => {
-            if (page === "ellipsis") {
-              // ellipsis의 고유 key 생성 (앞뒤 페이지 번호 기반)
-              const prevPage = visiblePages[index - 1]
-              const nextPage = visiblePages[index + 1]
-              return (
-                <PaginationItem key={`ellipsis-${prevPage}-${nextPage}`}>
-                  <PaginationEllipsis />
-                </PaginationItem>
-              )
-            }
-            return (
-              <PaginationItem key={page}>
-                <PaginationLink
-                  href="#"
-                  isActive={currentPage === page}
-                  className={
-                    currentPage === page
-                      ? "border-primary! rounded-none border-0 border-b-2 bg-transparent! !shadow-none"
-                      : "rounded-none"
-                  }
-                  onClick={(e) => {
-                    e.preventDefault()
-                    if (typeof page === "number") {
-                      handlePageChange(page)
-                    }
-                  }}
-                >
-                  {page}
-                </PaginationLink>
-              </PaginationItem>
-            )
-          })}
-          <PaginationItem>
-            <PaginationNext
-              href="#"
-              className="rounded-none"
-              onClick={(e) => {
-                e.preventDefault()
-                handlePageChange(currentPage + 1)
-              }}
-              style={{
-                pointerEvents: canGoNext ? "auto" : "none",
-                opacity: canGoNext ? 1 : 0.5
-              }}
-            />
-          </PaginationItem>
-        </PaginationContent>
-      </Pagination>
+      {items.length > 0 && (
+        <PaginationControls
+          currentPage={currentPage}
+          totalPages={totalPages}
+          onPageChange={handlePageChange}
+        />
       )}
     </div>
   )
