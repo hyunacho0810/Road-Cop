@@ -22,5 +22,5 @@ output:
 performance:
   expected_fps: 15+ fps
   input_size: 640
-  target_device: Jetson Nano
+  target_device: Jetson Orin Nano
 version: '1.0'
