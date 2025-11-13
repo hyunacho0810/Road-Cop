@@ -18,7 +18,7 @@ export default function PaginationControls({
   currentPage,
   totalPages,
   onPageChange
-}: PaginationControlsProps) {
+}: Readonly<PaginationControlsProps>) {
   const canGoPrevious = currentPage > 1
   const canGoNext = currentPage < totalPages
 

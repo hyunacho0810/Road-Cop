@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from "react"
 import Typography from "@/components/ui/typography"
-import { dev } from "@/lib/dev"
 
 interface CCTVSectionProps {
   cctvUrl?: string

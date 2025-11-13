@@ -1,4 +1,4 @@
-import { NoticeDetailResponseDTO, VideoQRNoticeResponseDTO, VideoQRResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
+import { NoticeDetailResponseDTO, VideoQRResponseDTO, ViolationDetailResponseDTO } from "@/types/dto"
 import { formatDateTime, formatFineAmount } from "@/utils/format"
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
 

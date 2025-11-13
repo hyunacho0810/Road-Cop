@@ -1,7 +1,6 @@
 import { useState } from "react"
 import Typography from "@/components/ui/typography"
-import { Button } from "@/components/ui/button"
-import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react"
+import { ChevronLeft, ChevronRight } from "lucide-react"
 
 interface HeatmapLevel {
   level: number
