@@ -8,12 +8,9 @@ import { videoQRRoutes } from "./routes/video-qr"
 import { lazy } from "react"
 import withSuspense from "@/hoc/withSuspense"
 import Layout from "@/components/layouts/Layout"
-import Loading from "@/components/common/Loading"
 import AuthLayout from "@/components/features/auth/AuthLayout"
-import CommonPage from "@/pages/CommonPage"
 import LayoutCenter from "@/components/layouts/LayoutCenter"
 import VideoQRLayout from "@/components/features/video-qr/VideoQRLayout"
-import OnboardingPage from "@/pages/onboarding/OnboardingPage"
 import ProtectedRoute from "./ProtectedRoute"
 import ErrorWithLayout from "@/components/layouts/ErrorWithLayout"
 
@@ -55,18 +52,4 @@ export const router = createBrowserRouter([
       { path: "*", element: <NotFoundPage /> }
     ]
   },
-  // 개발용 임시 라우트
-  {
-    path: "/dev",
-    element: (
-      <ProtectedRoute>
-        <LayoutCenter />
-      </ProtectedRoute>
-    ),
-    children: [
-      { index: true, element: <OnboardingPage /> },
-      { path: "loading", element: <Loading /> },
-      { path: "common", element: <CommonPage /> }
-    ]
-  }
 ])
