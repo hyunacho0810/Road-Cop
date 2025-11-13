@@ -1,29 +1,60 @@
 import { io, Socket } from 'socket.io-client'
 import { dev } from '@/lib/dev'
 
-const SOCKET_URL = import.meta.env.VITE_SOCKET_URL
+/**
+ * Socket.IO 연결 옵션
+ */
+interface SocketOptions {
+  stationId?: string
+  autoConnect?: boolean
+  reconnection?: boolean
+  reconnectionDelay?: number
+  reconnectionAttempts?: number
+  timeout?: number
+}
 
-export const socket: Socket = io(SOCKET_URL, {
-  transports: ['websocket'],
-  reconnection: true,
-  reconnectionDelay: 1000,
-  reconnectionAttempts: 5,
-  timeout: 20000,
-  autoConnect: false, // 수동으로 연결하도록 설정
-})
+/**
+ * Socket.IO 인스턴스를 생성합니다.
+ * 
+ * @param options Socket 연결 옵션
+ * @returns Socket 인스턴스
+ */
+export function createSocket(options: SocketOptions = {}): Socket {
+  const {
+    stationId,
+    autoConnect = true,
+    reconnection = true,
+    reconnectionDelay = 1000,
+    reconnectionAttempts = 5,
+    timeout = 20000,
+  } = options
 
-// 연결 상태 확인용 이벤트 리스너 (개발용)
-if (import.meta.env.DEV) {
+  const socketUrl = import.meta.env.VITE_SOCKET_BASE_URL
+  dev.log("Creating Socket.IO connection:", socketUrl, stationId ? `with stationId: ${stationId}` : "")
+
+  const socket = io(socketUrl, {
+    transports: ['websocket'],
+    reconnection,
+    reconnectionDelay,
+    reconnectionAttempts,
+    timeout,
+    autoConnect,
+    query: stationId ? { stationId } : undefined,
+  })
+
+  // 연결 상태 로깅
   socket.on('connect', () => {
     dev.log('Socket connected:', socket.id)
   })
 
-  socket.on('disconnect', () => {
-    dev.log('Socket disconnected')
+  socket.on('disconnect', (reason) => {
+    dev.log('Socket disconnected:', reason)
   })
 
   socket.on('connect_error', (error) => {
     dev.error('Socket connection error:', error)
   })
+
+  return socket
 }
 

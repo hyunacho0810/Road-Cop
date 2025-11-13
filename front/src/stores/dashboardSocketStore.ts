@@ -1,22 +1,33 @@
 import { create } from "zustand"
+import { Socket } from "socket.io-client"
 import { DashboardSocketData } from "@/types/dto"
 import { dev } from "@/lib/dev"
+import { createSocket } from "@/lib/socket"
 
+/**
+ * 위반 유형별 집계
+ */
 interface AggregatedViolationByType {
   typeName: string
   count: number
 }
 
+/**
+ * CCTV 상태 집계
+ */
 interface AggregatedCctvStatus {
   total: number
   byType: Record<string, AggregatedViolationByType>
 }
 
+/**
+ * 대시보드 소켓 상태
+ */
 interface DashboardSocketState {
   todayTotal: number
   todayByType: Record<string, AggregatedViolationByType>
   cctvStatus: Record<number, AggregatedCctvStatus>
-  socket: WebSocket | null
+  socket: Socket | null
   isConnected: boolean
   stationId: string | null
   connect: (stationId: string) => void
@@ -24,93 +35,64 @@ interface DashboardSocketState {
   updateFromSocket: (data: DashboardSocketData) => void
 }
 
-const RECONNECT_DELAY = 3000
-const MAX_RECONNECT_ATTEMPTS = 5
 
 export const useDashboardSocketStore = create<DashboardSocketState>((set, get) => {
-  let reconnectAttempts = 0
-  let reconnectTimeoutId: ReturnType<typeof setTimeout> | null = null
-
-  const connectWebSocket = (stationId: string) => {
+  /**
+   * 대시보드 소켓 연결
+   */
+  const connectSocket = (stationId: string) => {
     const currentSocket = get().socket
-    if (currentSocket && currentSocket.readyState === WebSocket.OPEN) {
-      dev.log("WebSocket already connected")
+    if (currentSocket?.connected) {
+      dev.log("Socket already connected")
       return
     }
 
+    // 기존 소켓이 있으면 연결 해제
     if (currentSocket) {
-      currentSocket.close()
+      currentSocket.removeAllListeners()
+      currentSocket.disconnect()
     }
 
-    const wsUrl = `${import.meta.env.VITE_SOCKET_BASE_URL}/ws/${stationId}`
-    dev.log("Connecting to WebSocket:", wsUrl)
-
     try {
-      const socket = new WebSocket(wsUrl)
+      const socket = createSocket({ stationId })
 
-      socket.onopen = () => {
-        dev.log("WebSocket connected successfully")
-        reconnectAttempts = 0
+      socket.on('connect', () => {
         set({ isConnected: true, socket, stationId })
-      }
+      })
 
-      socket.onmessage = (event) => {
+      socket.on('disconnect', () => {
+        set({ isConnected: false })
+      })
+
+      socket.on('connect_error', () => {
+        set({ isConnected: false })
+      })
+
+      // 대시보드 업데이트 이벤트 리스너
+      socket.on('update', (data: unknown) => {
         try {
-          dev.log("WebSocket message received:", event.data)
+          dev.log("Socket.IO message received:", data)
           
-          let message: unknown
-          if (typeof event.data === "string") {
-            message = JSON.parse(event.data)
-          } else {
-            message = event.data
-          }
-
           // 메시지 형식에 따라 처리
-          if (message && typeof message === "object") {
-            if ("type" in message && message.type === "update" && "payload" in message) {
+          if (data && typeof data === "object") {
+            if ("type" in data && data.type === "update" && "payload" in data) {
               // { type: "update", payload: {...} } 형식
-              get().updateFromSocket(message.payload as DashboardSocketData)
-            } else if ("todayTotal" in message) {
+              get().updateFromSocket(data.payload as DashboardSocketData)
+            } else if ("todayTotal" in data) {
               // 직접 DashboardSocketData 형식
-              get().updateFromSocket(message as DashboardSocketData)
+              get().updateFromSocket(data as DashboardSocketData)
             } else {
-              dev.log("Unknown message format:", message)
+              dev.log("Unknown message format:", data)
             }
           }
         } catch (error) {
           dev.error("Failed to parse dashboard socket message", error)
         }
-      }
-
-      socket.onerror = (error) => {
-        dev.error("WebSocket error:", error)
-        set({ isConnected: false })
-      }
-
-      socket.onclose = (event) => {
-        dev.log("WebSocket closed:", event.code, event.reason)
-        set({ isConnected: false, socket: null })
-
-        // 정상 종료가 아니고 재연결 시도 횟수가 최대 횟수보다 적으면 재연결
-        if (
-          event.code !== 1000 &&
-          reconnectAttempts < MAX_RECONNECT_ATTEMPTS &&
-          get().stationId
-        ) {
-          reconnectAttempts++
-          dev.log(`Attempting to reconnect (${reconnectAttempts}/${MAX_RECONNECT_ATTEMPTS})...`)
-          
-          reconnectTimeoutId = setTimeout(() => {
-            connectWebSocket(get().stationId!)
-          }, RECONNECT_DELAY)
-        } else if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
-          dev.error("Max reconnection attempts reached")
-        }
-      }
+      })
 
       set({ socket })
     } catch (error) {
-      dev.error("Failed to create WebSocket:", error)
+      dev.error("Failed to create Socket.IO:", error)
       set({ isConnected: false, socket: null })
     }
   }
@@ -123,27 +105,28 @@ export const useDashboardSocketStore = create<DashboardSocketState>((set, get) =
     isConnected: false,
     stationId: null,
 
+    /**
+     * 대시보드 소켓 연결
+     */
     connect: (stationId: string) => {
-      if (reconnectTimeoutId) {
-        clearTimeout(reconnectTimeoutId)
-        reconnectTimeoutId = null
-      }
-      reconnectAttempts = 0
-      connectWebSocket(stationId)
+      connectSocket(stationId)
     },
 
+    /**
+     * 대시보드 소켓 연결 해제
+     */
     disconnect: () => {
-      if (reconnectTimeoutId) {
-        clearTimeout(reconnectTimeoutId)
-        reconnectTimeoutId = null
-      }
       const socket = get().socket
       if (socket) {
-        socket.close(1000, "Manual disconnect")
+        socket.removeAllListeners()
+        socket.disconnect()
       }
       set({ socket: null, isConnected: false, stationId: null })
     },
 
+    /**
+     * 대시보드 소켓 데이터 업데이트
+     */
     updateFromSocket: (payload: DashboardSocketData) => {
       dev.log("Updating from socket:", payload)
       set((state) => {
