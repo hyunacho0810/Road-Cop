@@ -118,7 +118,7 @@ async def create_violation_event(
         license_plate=request.license_plate,
         detected_at=detected_time,
         status='PENDING',
-        expiration_date=detected_time + timedelta(days=60),
+        expiration_date=detected_time + timedelta(days=30),
         created_at=datetime.now(timezone.utc)
     )
     db.add(violation_event)
