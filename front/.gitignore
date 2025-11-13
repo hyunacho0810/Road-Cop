@@ -35,3 +35,6 @@ dist-ssr
 
 # typescript
 tsconfig.tsbuildinfo
+
+# sonar
+.scannerwork/

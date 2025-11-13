@@ -1,7 +1,15 @@
 import BackgroundDeco from '@/components/common/BackgroundDeco'
-import { Outlet } from 'react-router-dom'
+import { Navigate, Outlet } from 'react-router-dom'
+import { useAuthStore } from '@/stores/authStore'
 
 export default function AuthLayout() {
+  const isAuthenticated = useAuthStore((state) => state.isAuthenticated)
+
+  // 로그인한 사용자는 대시보드로 리다이렉트
+  if (isAuthenticated) {
+    return <Navigate to="/dashboard" replace />
+  }
+
   return (
     <div className="relative min-h-screen w-full">
       {/* Background layer */}

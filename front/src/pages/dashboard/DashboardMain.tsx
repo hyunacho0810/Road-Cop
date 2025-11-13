@@ -15,6 +15,7 @@ import { dev } from "@/lib/dev"
 import { useDashboardSocketStore } from "@/stores/dashboardSocketStore"
 import { useAuthStore } from "@/stores/authStore"
 import Loading from "@/components/common/Loading"
+import CCTVheatmapInfo from "@/components/features/dashboard/CCTVheatmapInfo"
 
 export default function DashboardMain() {
   const navigate = useNavigate()
@@ -24,15 +25,20 @@ export default function DashboardMain() {
   const { data: cctvListData, isLoading: isCctvListLoading } = useCCTVList()
   const stationId = useAuthStore.getState().station?.stationId
 
+  // Socket store에서 실시간 데이터 가져오기
+  const { connect, disconnect, todayTotal, todayByType, cctvStatus } = useDashboardSocketStore()
+
   // 소켓 연결
-  const { connect } = useDashboardSocketStore()
   useEffect(() => {
     if (stationId) {
       connect(stationId.toString())
     }
-  }, [connect, stationId])
+    return () => {
+      disconnect()
+    }
+  }, [connect, disconnect, stationId])
 
-  // 대시보드 데이터 조회
+  // 대시보드 데이터 조회 (초기 데이터)
   useEffect(() => {
     const fetchDashboardData = async () => {
       const dashboardData = await getDashboardData()
@@ -59,16 +65,97 @@ export default function DashboardMain() {
     navigate(`/dashboard/violations/${cctvId}`)
   }
 
-  // 선택된 CCTV 정보
-  const selectedCctv = selectedCctvId ? cctvListData?.find((cctv: CCTVInfo) => cctv.id === selectedCctvId) : null
+  // 전체 위반 현황 (초기 데이터를 베이스로 하고 Socket 업데이트 병합)
+  const entireStatus = useMemo(() => {
+    // 초기 데이터를 베이스로 사용
+    const baseTodayByType = dashboardData?.status.todayByType ?? []
+    const baseTodayTotal = dashboardData?.status.todayTotal ?? 0
 
-  const entireStatus = useMemo(
-    () => ({
-      todayByType: dashboardData?.status.todayByType ?? [],
-      todayTotal: dashboardData?.status.todayTotal ?? 0
-    }),
-    [dashboardData]
-  )
+    dev.log("entireStatus - 초기 데이터:", { baseTodayByType, baseTodayTotal })
+    dev.log("entireStatus - Socket 데이터:", { todayByType, todayTotal })
+
+    // Socket 업데이트가 없으면 초기 데이터 반환
+    if (Object.keys(todayByType).length === 0) {
+      dev.log("entireStatus - Socket 업데이트 없음, 초기 데이터 반환")
+      return {
+        todayByType: baseTodayByType,
+        todayTotal: baseTodayTotal
+      }
+    }
+
+    // 초기 데이터의 타입별 count를 Map으로 변환
+    const baseByTypeMap = new Map(baseTodayByType.map((item) => [item.typeCode, { ...item }]))
+
+    dev.log("entireStatus - 초기 데이터 Map:", Array.from(baseByTypeMap.entries()))
+
+    // Socket 업데이트를 병합 (같은 타입이면 업데이트, 없으면 추가)
+    for (const [typeCode, socketItem] of Object.entries(todayByType)) {
+      dev.log(`entireStatus - Socket 업데이트 병합: ${typeCode}`, socketItem)
+      baseByTypeMap.set(typeCode, {
+        typeCode,
+        typeName: socketItem.typeName,
+        count: socketItem.count
+      })
+    }
+
+    // Map을 배열로 변환
+    const mergedTodayByType = Array.from(baseByTypeMap.values())
+
+    dev.log("entireStatus - 병합된 타입:", mergedTodayByType)
+
+    // todayTotal은 Socket의 값을 사용 (서버에서 전체 합계를 보내주는 경우)
+    // Socket의 todayTotal이 0이 아니면 전체 합계로 사용, 아니면 초기 데이터의 합계 사용
+    const mergedTodayTotal = todayTotal > 0 ? todayTotal : baseTodayTotal
+
+    dev.log("entireStatus - 최종 결과:", { mergedTodayByType, mergedTodayTotal })
+
+    return {
+      todayByType: mergedTodayByType,
+      todayTotal: mergedTodayTotal
+    }
+  }, [todayTotal, todayByType, dashboardData])
+
+  // CCTV 목록 데이터 (초기 데이터를 베이스로 하고 Socket 업데이트 병합)
+  const mergedCctvList = useMemo(() => {
+    if (!cctvListData) return []
+
+    return cctvListData.map((cctv) => {
+      const socketCctvStatus = cctvStatus[cctv.id]
+
+      // Socket 업데이트가 없으면 초기 데이터 그대로 반환
+      if (!socketCctvStatus) {
+        return cctv
+      }
+
+      // 초기 CCTV 데이터의 byType을 베이스로 사용
+      const baseByType = cctv.byType ?? []
+
+      // 초기 데이터의 타입별 count를 Map으로 변환
+      const baseByTypeMap = new Map(baseByType.map((item) => [item.typeCode, { ...item }]))
+
+      // Socket 업데이트를 병합 (같은 타입이면 업데이트, 없으면 추가)
+      for (const [typeCode, socketItem] of Object.entries(socketCctvStatus.byType)) {
+        baseByTypeMap.set(typeCode, {
+          typeCode,
+          typeName: socketItem.typeName,
+          count: socketItem.count
+        })
+      }
+
+      // Map을 배열로 변환
+      const mergedByType = Array.from(baseByTypeMap.values())
+
+      // total은 Socket의 값 사용 (서버에서 전체 합계를 보내주는 경우)
+      return {
+        ...cctv,
+        total: socketCctvStatus.total,
+        byType: mergedByType
+      }
+    })
+  }, [cctvListData, cctvStatus])
+
+  // 선택된 CCTV 정보 (socket 데이터 포함)
+  const selectedCctv = selectedCctvId ? mergedCctvList.find((cctv: CCTVInfo) => cctv.id === selectedCctvId) : null
 
   // 로딩 중인 경우
   if (isCctvListLoading) {
@@ -79,7 +166,12 @@ export default function DashboardMain() {
     <div className="page-body has-header">
       <div className="relative w-full h-full">
         {/* 지도 */}
-        <CCTVMap cctvList={cctvListData ?? []} selectedCctvId={selectedCctvId} onCctvClick={handleCctvIconClick} />
+        <CCTVMap cctvList={mergedCctvList} selectedCctvId={selectedCctvId} onCctvClick={handleCctvIconClick} />
+
+        {/* CCTV 히트맵 정보 */}
+        <div className="absolute left-4 top-4 z-10">
+          <CCTVheatmapInfo />
+        </div> 
 
         {/* 대시보드 */}
         <SideContent
@@ -113,7 +205,7 @@ export default function DashboardMain() {
                 todayByType={entireStatus.todayByType}
                 todayTotal={entireStatus.todayTotal}
               />
-              <CCTVList cctvList={cctvListData ?? []} onCctvClick={handleCctvIconClick} />
+              <CCTVList cctvList={mergedCctvList} onCctvClick={handleCctvIconClick} />
             </>
           )}
         </SideContent>

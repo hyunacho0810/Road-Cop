@@ -1,27 +1,30 @@
 import { DialogContent } from "@/components/ui/dialog"
 import ImageSection from "@/components/common/ImageSection"
 import InfoSection from "@/components/common/InfoSection"
-import { ViolationDetailMockData } from "@/mocks/data/Violation"
 import Typography from "../../ui/typography"
+import { ViolationDetailRequestDTO } from "@/types/dto"
+import { useViolationDetail } from "@/hooks/queries/useViolations"
+import Loading from "@/components/common/Loading"
 
-interface ViolationDetailModalProps {
-  cctvId: number
-  violationId: number
-}
 
-export default function ViolationDetailModal({ cctvId, violationId }: ViolationDetailModalProps) {
-  // TODO: cctvId와 violationId를 사용하여 실제 데이터를 가져오도록 구현
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const _ = { cctvId, violationId }
-  const violationData = ViolationDetailMockData
+export default function ViolationDetailModal({ violationId }: Readonly<ViolationDetailRequestDTO>) {
+
+  const { data: violationDetailData, isLoading, error } = useViolationDetail({ violationId })
+  
+  // 로딩 중일 때 로딩 컴포넌트 렌더링
+  if (isLoading) return <Loading />
+  // 에러가 발생했을 때 에러 처리
+  if (error) throw error
+  // 데이터가 없을 때 빈 상태 렌더링
+
 
   return (
-    <DialogContent className="w-auto sm:max-w-none max-w-[calc(100%-2rem)] max-h-[90vh] overflow-y-auto">
+    <DialogContent className="w-[90vw] md:w-[60vw] sm:max-w-none max-w-[calc(100%-2rem)] max-h-[90vh] overflow-y-auto">
       <div className="flex flex-col gap-6 min-w-fit">
         {/* 타이틀 섹션 */}
         <div className="py-2">
           <Typography type="h2" className="text-default-black font-bold text-center">
-            위반 코드 <span className="border-b border-default-black"> &nbsp; {violationData.noticeNumber} &nbsp;</span> 상세
+            위반 코드 <span className="border-b border-default-black"> &nbsp; {violationDetailData?.noticeNumber} &nbsp;</span> 상세
             정보
           </Typography>
         </div>
@@ -29,16 +32,16 @@ export default function ViolationDetailModal({ cctvId, violationId }: ViolationD
         {/* 이미지 섹션 */}
         <div className="flex flex-row gap-2">
           <div className="flex-1">
-            <ImageSection title="위반 현장" imageSrc={violationData.mediaFiles.sceneImage} />
+            <ImageSection title="위반 현장" imageSrc={violationDetailData?.mediaFiles?.SCENE_IMG || ""} />
           </div>
           <div className="flex flex-col gap-4 flex-1">
-            <ImageSection title="번호판" imageSrc={violationData.mediaFiles.plateImage} />
-            <ImageSection title="차량" imageSrc={violationData.mediaFiles.carImage} />
+            <ImageSection title="번호판" imageSrc={violationDetailData?.mediaFiles?.PLATE_IMG || ""} />
+            <ImageSection title="차량" imageSrc={violationDetailData?.mediaFiles?.CAR_IMG || ""} />
           </div>
         </div>
         {/* 정보 섹션 */}
         <div>
-          <InfoSection type="violation" violationData={violationData} />
+          <InfoSection type="violation" violationData={violationDetailData} />
         </div>
       </div>
     </DialogContent>
