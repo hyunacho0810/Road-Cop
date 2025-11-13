@@ -132,8 +132,8 @@
   --chart-7: oklch(0.9 0.08 25); /* 아주 연한 빨강 (#fff0f0) */
 
   /* CCTV 히트맵 색상 */
-  --heatmap-level-1: #81C784 ; /* Level 1: 0~10 (원활) - 아주 연한 초록 */
-  --heatmap-level-2: #66BB6A ; /* Level 2: 11~25 (다소 원활) - 부드러운 연초록 */
+  --heatmap-level-1: #a6d3f7 ; /* Level 1: 0~10 (원활) - 아주 연한 하늘 */
+  --heatmap-level-2: #81C784 ; /* Level 2: 11~25 (다소 원활) - 부드러운 연초록 */
   --heatmap-level-3: #FFD54F; /* Level 3: 26~40 (보통) - 은은한 주황빛 노랑 */
   --heatmap-level-4: #FFB74D; /* Level 4: 41~60 (주의) - 부드러운 주황 */
   --heatmap-level-5: #FF7043; /* Level 5: 61~80 (혼잡) - 선명한 주황빨강 */

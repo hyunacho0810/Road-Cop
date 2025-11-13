@@ -1,4 +1,6 @@
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table"
+import { useEffect, useState } from "react"
+import Typography from "../ui/typography"
 
 interface VideoSectionProps {
   videoSrc: string
@@ -6,6 +8,19 @@ interface VideoSectionProps {
 }
 
 export default function VideoSection({ videoSrc, title }: Readonly<VideoSectionProps>) {
+  const [hasError, setHasError] = useState(false)
+
+  useEffect(() => {
+    setHasError(false)
+  }, [videoSrc])
+
+  /** 이미지 로드 실패 시 에러 상태 설정 */
+  const handleVideoError = () => {
+    setHasError(true)
+  }
+
+  const showErrorMessage = !videoSrc || hasError
+
   return (
     <div className="bg-default-white border border-gray-300 h-full">
       <Table>
@@ -15,7 +30,13 @@ export default function VideoSection({ videoSrc, title }: Readonly<VideoSectionP
           </TableRow>
           <TableRow>
             <TableCell className="p-4">
-              <video className="w-full " src={videoSrc} controls muted />
+              {showErrorMessage ? (
+                <div className="flex items-center justify-center">
+                  <Typography type="p">영상이 없습니다.</Typography>
+                </div>
+              ) : (
+                <video className="w-full " src={videoSrc} controls muted onError={handleVideoError} />
+              )}
             </TableCell>
           </TableRow>
         </TableBody>
