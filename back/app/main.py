@@ -172,9 +172,14 @@ fastapi_app.include_router(violations.router)
 fastapi_app.include_router(notices.router)
 fastapi_app.include_router(dashboards.router)
 
-@fastapi_app.get("/")
-async def root():
-    return {"health_status": "ok"}
+@fastapi_app.get("/health")
+def health():
+    """헬스체크 엔드포인트 (Blue-Green 배포용)"""
+    return {
+        "status": "healthy",
+        "service": "traffic-violation-api",
+        "version": "1.0.0"
+    }
 
 
 @fastapi_app.get("/api/v1/mqtt/status")
