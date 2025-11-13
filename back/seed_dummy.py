@@ -211,7 +211,7 @@ with engine.begin() as conn:
                 license_plate=plate,
                 detected_at=detected_at,
                 status="PENDING",  # default PENDING > notice 생성되면 SUCCEED로 업데이트
-                expiration_date=(detected_now + timedelta(days=60)).date(),
+                expiration_date=(detected_now + timedelta(days=30)).date(),
                 created_at=func.now(),
                 updated_at=func.now(),
             ).returning(violation_event.c.id)
@@ -300,7 +300,7 @@ with engine.begin() as conn:
             .limit(1)
         ).scalar_one_or_none()
         # QR 토큰 생성
-        qr_data = generate_qr_token(expires_days=60)
+        qr_data = generate_qr_token(expires_days=30)
 
         # Notice 생성
         res = conn.execute(
@@ -311,7 +311,7 @@ with engine.begin() as conn:
                 notice_number=notice_no,
                 due_date=datetime.now(timezone.utc) + timedelta(days=30),
                 created_at=func.now(),
-                expires_at=datetime.now(timezone.utc) + timedelta(days=90),
+                expires_at=datetime.now(timezone.utc) + timedelta(days=30),
             ).returning(notice.c.id)
         )
         notice_id = res.scalar_one()
