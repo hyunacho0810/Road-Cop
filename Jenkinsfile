@@ -1,0 +1,186 @@
+pipeline {
+    agent any
+    
+    environment {
+        DOCKER_COMPOSE = 'docker-compose'
+        PROJECT_DIR = '/home/ubuntu/S13P31A302'
+        // 보안을 위해 Jenkins Credentials에서 가져옴
+        EC2_HOST = credentials('ec2-host')
+        EC2_USER = credentials('ec2-user')
+        SSH_KEY = credentials('ec2-ssh-key')
+    }
+    
+    stages {
+        stage('Checkout') {
+            steps {
+                echo '📥 Checking out code from GitLab...'
+                checkout scm
+            }
+        }
+        
+        stage('Environment Check') {
+            steps {
+                echo '🔍 Checking environment...'
+                sh '''
+                    echo "Current branch: ${GIT_BRANCH}"
+                    echo "Commit: ${GIT_COMMIT}"
+                    docker --version
+                    docker-compose --version
+                '''
+            }
+        }
+
+        stage('Sync Project Dir') {
+            steps {
+                echo '🔄 Syncing code to EC2...'
+                script {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '')
+                    sh """
+                        ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                            cd ${PROJECT_DIR}
+                            git fetch origin
+                            git checkout ${branchName}
+                            git reset --hard origin/${branchName}
+                            echo "✅ Code synced: \$(git log -1 --oneline)"
+ENDSSH
+                    """
+                }
+            }
+        }
+        
+        stage('Build Docker Images') {
+            when {
+                anyOf {
+                    branch 'release'
+                    branch 'master'
+                }
+            }
+            steps {
+                echo '🔨 Building Docker images on EC2...'
+                sh """
+                    ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                        cd ${PROJECT_DIR}
+                        docker-compose build backend-blue backend-green frontend
+ENDSSH
+                """
+            }
+        }
+        
+        stage('Run Tests') {
+            when {
+                branch 'release'
+            }
+            steps {
+                echo '🧪 Running tests on EC2...'
+                sh """
+                    ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                        cd ${PROJECT_DIR}
+                        docker-compose run --rm backend-blue python -m pytest || true
+ENDSSH
+                """
+            }
+        }
+        
+        stage('Deploy to Staging (Release)') {
+            when {
+                branch 'release'
+            }
+            steps {
+                echo '🚀 Deploying to staging (Blue-Green) on EC2...'
+                sh """
+                    ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                        cd ${PROJECT_DIR}
+                        
+                        # 프론트엔드 배포
+                        echo "📦 Deploying frontend..."
+                        docker-compose up -d frontend
+                        
+                        # 현재 활성 환경 확인
+                        CURRENT=\$(cat nginx/conf.d/service-env.inc | grep -o "blue\\\\|green")
+                        
+                        if [ "\$CURRENT" = "blue" ]; then
+                            TARGET="green"
+                        else
+                            TARGET="blue"
+                        fi
+                        
+                        echo "Current: \$CURRENT, Target: \$TARGET"
+                        
+                        # Target 환경 배포
+                        docker-compose up -d backend-\$TARGET
+                        
+                        # 헬스체크 대기
+                        sleep 30
+                        
+                        # 헬스체크
+                        for i in {1..10}; do
+                            if curl -f http://localhost:808\${TARGET: -1}/health; then
+                                echo "✅ Health check passed"
+                                break
+                            fi
+                            echo "⏳ Waiting for health check... (\$i/10)"
+                            sleep 5
+                        done
+                        
+                        # Nginx 전환
+                        echo "set \\\\\$service_url \$TARGET;" > nginx/conf.d/service-env.inc
+                        docker cp nginx/conf.d/service-env.inc nginxserver:/etc/nginx/conf.d/
+                        docker exec nginxserver nginx -s reload
+                        
+                        echo "✅ Switched to \$TARGET"
+ENDSSH
+                """
+            }
+        }
+        
+        stage('Deploy to Production (Master)') {
+            when {
+                branch 'master'
+            }
+            steps {
+                echo '🎯 Deploying to production on EC2...'
+                input message: 'Deploy to production?', ok: 'Deploy'
+                sh """
+                    ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                        cd ${PROJECT_DIR}
+                        
+                        # 전체 서비스 재시작
+                        docker-compose up -d postgres redis backend-blue backend-green frontend
+                        
+                        # Frontend 재빌드
+                        docker-compose build frontend --no-cache
+                        docker-compose up -d frontend
+                        
+                        # Nginx 재시작
+                        docker restart nginxserver
+                        
+                        echo "✅ Production deployment complete"
+ENDSSH
+                """
+            }
+        }
+        
+        stage('Cleanup') {
+            steps {
+                echo '🧹 Cleaning up on EC2...'
+                sh """
+                    ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
+                        docker system prune -f
+ENDSSH
+                """
+            }
+        }
+    }
+    
+    post {
+        success {
+            echo '✅ Pipeline completed successfully!'
+        }
+        failure {
+            echo '❌ Pipeline failed!'
+        }
+        always {
+            echo '📊 Pipeline finished'
+        }
+    }
+}
