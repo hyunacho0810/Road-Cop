@@ -52,7 +52,9 @@ ENDSSH
             when {
                 anyOf {
                     branch 'release'
+                    branch 'origin/release'
                     branch 'master'
+                    branch 'origin/master'
                 }
             }
             steps {
@@ -83,7 +85,10 @@ ENDSSH
         
         stage('Deploy to Staging (Release)') {
             when {
-                branch 'release'
+                anyOf {
+                    branch 'release'
+                    branch 'origin/release'
+                }
             }
             steps {
                 echo '🚀 Deploying to staging (Blue-Green) on EC2...'
@@ -139,7 +144,10 @@ ENDSSH
         
         stage('Deploy to Production (Master)') {
             when {
-                branch 'master'
+                anyOf {
+                    branch 'master'
+                    branch 'origin/master'
+                }
             }
             steps {
                 echo '🎯 Deploying to production on EC2...'
