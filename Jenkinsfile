@@ -93,6 +93,8 @@ ENDSSH
                         
                         # 프론트엔드 배포
                         echo "📦 Deploying frontend..."
+                        docker-compose stop frontend
+                        docker-compose rm -f frontend
                         docker-compose up -d frontend
                         
                         # 현재 활성 환경 확인
@@ -106,7 +108,9 @@ ENDSSH
                         
                         echo "Current: \$CURRENT, Target: \$TARGET"
                         
-                        # Target 환경 배포
+                        # Target 환경 배포 (이미 빌드된 이미지 사용)
+                        docker-compose stop backend-\$TARGET
+                        docker-compose rm -f backend-\$TARGET
                         docker-compose up -d backend-\$TARGET
                         
                         # 헬스체크 대기
