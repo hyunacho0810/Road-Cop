@@ -49,7 +49,7 @@ class NormalRoadHandler:
                  straddle_time_threshold: float = 3.0,
                  lane_change_window: float = 3.0,
                  simultaneous_window: float = 4.0,
-                 stopline_overlap_threshold: float = 0.1):
+                 stopline_overlap_threshold: float = 0.3):
         """
         Args:
             fps: 프레임 레이트
@@ -121,7 +121,8 @@ class NormalRoadHandler:
                     'previous_lane_id': lane_id,
                     'lane_change_history': [],  # [(frame, from_lane, to_lane), ...]
                     'straddle_start_frame': None,
-                    'last_update_frame': frame_idx
+                    'last_update_frame': frame_idx,
+                    'violation_history': {}  # {violation_type: [frame_idx1, frame_idx2, ...]}
                 }
             
             state = self.vehicle_states[track_id]
@@ -181,9 +182,9 @@ class NormalRoadHandler:
                     # 차선 물기 지속 시간 계산
                     start_time = state['straddle_start_frame'] / self.fps
                     straddle_duration = current_time - start_time
-                    
+
                     if straddle_duration >= self.straddle_time_threshold:
-                        # 위반!
+                        # 위반! (중복 위반 가능)
                         violation = {
                             'track_id': track_id,
                             'violation_type': ViolationType.LANE_STRADDLING,
@@ -198,10 +199,7 @@ class NormalRoadHandler:
                             }
                         }
                         violations.append(violation)
-                        
-                        # 중복 방지: 상태 리셋
-                        state['straddle_start_frame'] = None
-                        
+
                         print(f"🚨 차선 물기 위반!")
                         print(f"  - Track ID: {track_id}")
                         print(f"  - Duration: {straddle_duration:.1f}초")
@@ -441,47 +439,85 @@ class NormalRoadHandler:
         """
         동시 차로변경 체크 (Type 2)
 
-        조건: 4초 이내 2대 이상이 같은 차선으로 변경
+        조건:
+        - 4초 이내 2대 이상이 같은 차선으로 변경
+        - 두 차량 간 거리가 한 차량 길이 이내 (가까움)
         """
         violations = []
         current_time = frame_idx / self.fps
-        
+
         # 최근 4초 이내 이벤트만
         recent_events = [
             e for e in self.lane_change_events
             if current_time - e['time'] <= self.simultaneous_window
         ]
-        
+
         if len(recent_events) < 2:
             return violations
-        
+
         # 같은 목적 차선으로 변경한 이벤트 그룹화
         lane_groups: Dict[int, List[Dict]] = {}
-        
+
         for event in recent_events:
             to_lane = event['to_lane']
             if to_lane not in lane_groups:
                 lane_groups[to_lane] = []
             lane_groups[to_lane].append(event)
-        
+
         # 2대 이상이 같은 차선으로
         for to_lane, events in lane_groups.items():
             if len(events) >= 2:
-                # 위반!
-                # 관련된 모든 차량에 대해 위반 기록
-                for event in events:
-                    track_id = event['track_id']
-                    
+                # 차량 간 거리 체크
+                # 같은 차선으로 변경한 차량들 간의 거리 확인
+                violating_pairs = []
+
+                for i in range(len(events)):
+                    for j in range(i+1, len(events)):
+                        event1 = events[i]
+                        event2 = events[j]
+
+                        # 두 차량의 bbox 가져오기
+                        track1_bbox = None
+                        track2_bbox = None
+
+                        for track in tracks:
+                            if track.track_id == event1['track_id']:
+                                track1_bbox = track.bbox
+                            if track.track_id == event2['track_id']:
+                                track2_bbox = track.bbox
+
+                        if track1_bbox is None or track2_bbox is None:
+                            continue
+
+                        # 두 차량 간 거리 계산
+                        distance = self._compute_vehicle_distance(track1_bbox, track2_bbox)
+
+                        # 차량 평균 길이 계산
+                        vehicle1_length = abs(track1_bbox[3] - track1_bbox[1])  # height as length
+                        vehicle2_length = abs(track2_bbox[3] - track2_bbox[1])
+                        avg_vehicle_length = (vehicle1_length + vehicle2_length) / 2
+
+                        # 거리가 한 차량 길이 이내인지 확인
+                        if distance <= avg_vehicle_length:
+                            violating_pairs.append((event1, event2, distance))
+
+                # 위반 발생한 차량들에 대해 기록
+                violating_track_ids = set()
+                for event1, event2, distance in violating_pairs:
+                    violating_track_ids.add(event1['track_id'])
+                    violating_track_ids.add(event2['track_id'])
+
+                for track_id in violating_track_ids:
                     # 해당 track 찾기
                     track_bbox = None
                     for track in tracks:
                         if track.track_id == track_id:
                             track_bbox = track.bbox
                             break
-                    
+
                     if track_bbox is None:
                         continue
-                    
+
                     violation = {
                         'track_id': track_id,
                         'violation_type': ViolationType.SIMULTANEOUS_LANE_CHANGE,
@@ -490,17 +526,37 @@ class NormalRoadHandler:
                         'confidence': 0.90,
                         'metadata': {
                             'to_lane': to_lane,
-                            'total_vehicles': len(events),
-                            'events': events
+                            'total_vehicles': len(violating_track_ids),
+                            'events': [e for e in events if e['track_id'] in violating_track_ids]
                         }
                     }
                     violations.append(violation)
-                
+
                 if violations:
                     print(f"🚨 동시 차로변경 위반!")
-                    print(f"  - Lane {to_lane}로 {len(events)}대 진입")
-        
+                    print(f"  - Lane {to_lane}로 {len(violating_track_ids)}대 진입 (거리 조건 충족)")
+
         return violations
+
+    def _compute_vehicle_distance(self, bbox1: List[float], bbox2: List[float]) -> float:
+        """
+        두 차량 간 거리 계산 (중심점 간 유클리드 거리)
+
+        Args:
+            bbox1: 첫 번째 차량 bbox [x1, y1, x2, y2]
+            bbox2: 두 번째 차량 bbox [x1, y1, x2, y2]
+
+        Returns:
+            distance: 중심점 간 거리 (픽셀)
+        """
+        # 각 bbox의 중심점
+        center1 = compute_bbox_bottom_center(bbox1)
+        center2 = compute_bbox_bottom_center(bbox2)
+
+        # 유클리드 거리
+        distance = ((center1[0] - center2[0])**2 + (center1[1] - center2[1])**2)**0.5
+
+        return distance
     
     def _check_stopline_violation(self,
                                   tracks: List[Track],
