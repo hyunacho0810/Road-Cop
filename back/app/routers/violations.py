@@ -45,7 +45,7 @@ s3_service = S3Service()
 
 
 @router.post(
-    "/",
+    "",
     status_code=201,
     response_model=CreateViolationResponse,
     responses={
@@ -309,7 +309,7 @@ async def create_violation_event(
     )
 
 @router.get(
-    "/",
+    "",
     status_code=200,
     response_model=CctvViolationResponse,
     responses={

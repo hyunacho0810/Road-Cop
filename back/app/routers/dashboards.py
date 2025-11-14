@@ -133,7 +133,7 @@ def station_snapshot(
 
 
 @router.get(
-    "/",
+    "",
     status_code=200,
     response_model=DashboardResponse,
     responses={
