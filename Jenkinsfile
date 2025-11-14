@@ -145,9 +145,14 @@ ENDSSH
                             sleep 3
                         done
                         
-                        # Nginx 전환
+                        # Nginx 설정 업데이트
                         echo "set \\\$service_url \$TARGET;" > nginx/conf.d/service-env.inc
+                        
+                        # Nginx 설정 파일들 복사
                         docker cp nginx/conf.d/service-env.inc nginxserver:/etc/nginx/conf.d/
+                        docker cp nginx/conf.d/default.conf nginxserver:/etc/nginx/conf.d/
+                        
+                        # Nginx 리로드
                         docker exec nginxserver nginx -s reload
                         
                         echo "✅ Switched to \$TARGET"
