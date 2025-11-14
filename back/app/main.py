@@ -1,5 +1,5 @@
 # main.py
-from fastapi import FastAPI, Request, status
+from fastapi import FastAPI, Request, status, Depends
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.middleware.cors import CORSMiddleware
@@ -12,7 +12,7 @@ load_dotenv()
 from app.database import engine
 import uvicorn
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
-# from app.utils.mqtt_manager import mqtt_client
+from app.utils.mqtt_manager import mqtt_client
 from app.socket_server import sio
 import socketio
 
@@ -24,6 +24,8 @@ from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from app.schedulers.cleaner import daily_s3_cleanup, mark_expired_violations_deleted
+from app.utils.redis_utils import get_cache_stats, reset_cache_stats
+from app.utils.auth_utils import get_current_station, CurrentStation
 
 ENV = os.getenv("ENV", "development")
 logger = logging.getLogger("uvicorn.error")
@@ -74,7 +76,7 @@ origins = [
     "https://roadcop.store"
 ]
 
-# mqtt_client.init_app(app)
+mqtt_client.init_app(app)
 
 # CORS 설정
 fastapi_app.add_middleware(
@@ -192,6 +194,23 @@ async def mqtt_status():
             "port": mqtt_client.config.port,
             "version": "MQTTv311"
         }
+    }
+
+@fastapi_app.get("/api/v1/cache/stats")
+async def cache_statistics():
+    """캐시 통계 조회 (개발/모니터링용)"""
+    return {
+        "success": True,
+        "data": get_cache_stats()
+    }
+
+@fastapi_app.delete("/api/v1/cache/stats")
+async def reset_statistics():
+    """캐시 통계 초기화"""
+    reset_cache_stats()
+    return {
+        "success": True,
+        "message": "캐시 통계가 초기화되었습니다."
     }
 
 app = socketio.ASGIApp(
