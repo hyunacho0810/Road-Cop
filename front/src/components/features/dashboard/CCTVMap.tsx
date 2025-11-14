@@ -152,7 +152,7 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
     >
       {/* CCTV 아이콘 오버레이 */}
       {cctvList.map((cctv) => {
-        const { color } = getCCTVIcon(cctv.total)
+        const heatmapLevel = getCCTVIcon(cctv.total)
         const isSelected = selectedCctvId === cctv.id
 
         return (
@@ -162,7 +162,7 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
                 <button
                   className="flex items-center justify-center rounded-full border border-[1.5px] border-foreground shadow-lg"
                   style={{
-                    backgroundColor: color,
+                    backgroundColor: heatmapLevel?.color,
                     padding: `${padding}px`
                   }}
                   onClick={() => {
