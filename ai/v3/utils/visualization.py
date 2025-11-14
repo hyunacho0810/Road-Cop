@@ -4,6 +4,7 @@
 import cv2
 import numpy as np
 from typing import List, Dict, Tuple, Optional
+from PIL import ImageFont, ImageDraw, Image
 
 
 class Visualizer:
@@ -11,8 +12,12 @@ class Visualizer:
     결과 시각화
     """
     
-    def __init__(self):
-        """초기화"""
+    def __init__(self, font_path: Optional[str] = None):
+        """초기화
+
+        Args:
+            font_path: 한글 폰트 경로 (기본: None, 시스템 폰트 사용)
+        """
         # 색상 정의 (BGR)
         self.colors = {
             'vehicle': (0, 255, 0),      # 녹색
@@ -22,11 +27,70 @@ class Visualizer:
             'text': (255, 255, 255),     # 흰색
             'track_id': (0, 255, 255)    # 노랑
         }
-        
+
         self.font = cv2.FONT_HERSHEY_SIMPLEX
         self.font_scale = 0.6
         self.thickness = 2
-    
+
+        # PIL 한글 폰트 설정
+        try:
+            if font_path:
+                self.pil_font = ImageFont.truetype(font_path, 20)
+            else:
+                # Windows 기본 한글 폰트
+                try:
+                    self.pil_font = ImageFont.truetype("malgun.ttf", 20)
+                except:
+                    # Linux 나눔고딕
+                    try:
+                        self.pil_font = ImageFont.truetype("/usr/share/fonts/truetype/nanum/NanumGothic.ttf", 20)
+                    except:
+                        # 폰트를 찾을 수 없으면 기본 폰트
+                        self.pil_font = ImageFont.load_default()
+        except Exception as e:
+            print(f"Warning: Could not load Korean font: {e}")
+            self.pil_font = ImageFont.load_default()
+
+    def _put_korean_text(self,
+                         img: np.ndarray,
+                         text: str,
+                         position: Tuple[int, int],
+                         font_size: int = 20,
+                         color: Tuple[int, int, int] = (255, 255, 255)) -> np.ndarray:
+        """
+        한글 텍스트를 이미지에 그리기 (PIL 사용)
+
+        Args:
+            img: OpenCV 이미지 (BGR)
+            text: 표시할 텍스트
+            position: (x, y) 위치
+            font_size: 폰트 크기
+            color: BGR 색상
+
+        Returns:
+            텍스트가 그려진 이미지
+        """
+        # OpenCV 이미지를 PIL 이미지로 변환 (BGR -> RGB)
+        img_pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+        draw = ImageDraw.Draw(img_pil)
+
+        # 폰트 크기 조정
+        try:
+            font = ImageFont.truetype(self.pil_font.path, font_size) if hasattr(self.pil_font, 'path') else self.pil_font
+        except:
+            font = self.pil_font
+
+        # BGR -> RGB 색상 변환
+        rgb_color = (color[2], color[1], color[0])
+
+        # 텍스트 그리기
+        draw.text(position, text, font=font, fill=rgb_color)
+
+        # PIL 이미지를 OpenCV 이미지로 변환 (RGB -> BGR)
+        img_cv = cv2.cvtColor(np.array(img_pil), cv2.COLOR_RGB2BGR)
+
+        return img_cv
+
     def draw_detections(self,
                        frame: np.ndarray,
                        vehicles: List[Dict],
@@ -165,37 +229,52 @@ class Visualizer:
                        violations: List[Dict]) -> np.ndarray:
         """
         위반 표시
-        
+
         Args:
             frame: 입력 프레임
             violations: 위반 리스트
-        
+
         Returns:
             vis_frame: 시각화된 프레임
         """
         vis = frame.copy()
-        
+
+        # 위반 타입 한글 매핑
+        violation_type_map = {
+            1: "차선 침범",
+            2: "신호 위반",
+            3: "중앙선 침범",
+            4: "역주행",
+            5: "횡단보도 침범"
+        }
+
         for viol in violations:
             bbox = viol['bbox']
             vtype = viol['violation_type']
-            
+
             x1, y1, x2, y2 = [int(v) for v in bbox]
-            
+
             # 빨간 bbox
             cv2.rectangle(vis, (x1, y1), (x2, y2), self.colors['violation'], 3)
-            
-            # 위반 타입
-            label = f"VIOLATION Type {int(vtype)}"
-            
-            # 배경
-            (text_w, text_h), _ = cv2.getTextSize(label, self.font, self.font_scale, self.thickness)
-            cv2.rectangle(vis, (x1, y1 - text_h - 10), (x1 + text_w, y1), 
+
+            # 위반 타입 한글로 표시
+            vtype_int = int(vtype)
+            violation_name = violation_type_map.get(vtype_int, f"위반 {vtype_int}")
+            label = f"위반: {violation_name}"
+
+            # 배경 사각형 (대략적인 크기로 설정)
+            padding = 10
+            bg_height = 35
+            bg_width = len(label) * 15 + padding * 2
+
+            y_top = max(y1 - bg_height, 0)
+            cv2.rectangle(vis, (x1, y_top), (x1 + bg_width, y1),
                          self.colors['violation'], -1)
-            
-            # 텍스트
-            cv2.putText(vis, label, (x1, y1 - 5),
-                       self.font, self.font_scale, (255, 255, 255), self.thickness)
-        
+
+            # 한글 텍스트
+            vis = self._put_korean_text(vis, label, (x1 + padding, y_top + 5),
+                                        font_size=20, color=(255, 255, 255))
+
         return vis
     
     def draw_scene_info(self,
