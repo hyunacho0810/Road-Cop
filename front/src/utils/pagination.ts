@@ -18,32 +18,19 @@ export function getVisiblePages(
       return Array.from({ length: totalPages }, (_, i) => i + 1)
     }
   
-    const pages: (number | 'ellipsis')[] = []
-  
     if (currentPage <= 3) {
       // 앞쪽: 1 2 3 4 5 ... 마지막
-      for (let i = 1; i <= maxVisible; i++) {
-        pages.push(i)
-      }
-      pages.push('ellipsis')
-      pages.push(totalPages)
+      const firstPages = Array.from({ length: maxVisible }, (_, i) => i + 1)
+      return [...firstPages, 'ellipsis', totalPages]
     } else if (currentPage >= totalPages - 2) {
       // 뒤쪽: 1 ... 마지막-4 마지막-3 마지막-2 마지막-1 마지막
-      pages.push(1)
-      pages.push('ellipsis')
-      for (let i = totalPages - (maxVisible - 1); i <= totalPages; i++) {
-        pages.push(i)
-      }
+      const lastPages = Array.from(
+        { length: maxVisible },
+        (_, i) => totalPages - (maxVisible - 1) + i
+      )
+      return [1, 'ellipsis', ...lastPages]
     } else {
       // 중간: 1 ... 현재-1 현재 현재+1 ... 마지막
-      pages.push(1)
-      pages.push('ellipsis')
-      pages.push(currentPage - 1)
-      pages.push(currentPage)
-      pages.push(currentPage + 1)
-      pages.push('ellipsis')
-      pages.push(totalPages)
+      return [1, 'ellipsis', currentPage - 1, currentPage, currentPage + 1, 'ellipsis', totalPages]
     }
-  
-    return pages
   }

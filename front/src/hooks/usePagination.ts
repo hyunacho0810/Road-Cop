@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useMemo, useEffect, useCallback } from 'react'
 import { getVisiblePages } from '@/utils/pagination'
 import type { ViolationEvent } from '@/types/dto'
 
@@ -18,6 +18,29 @@ interface UseClientPaginationOptions {
 interface UseServerPaginationOptions {
   initialPage: number
   totalPages: number
+}
+
+/**
+ * 공통 페이지네이션 로직
+ */
+function usePaginationLogic(currentPage: number, totalPages: number, setCurrentPage: (page: number) => void) {
+  const handlePageChange = useCallback(
+    (page: number) => {
+      if (page >= 1 && page <= totalPages) {
+        setCurrentPage(page)
+      }
+    },
+    [totalPages, setCurrentPage]
+  )
+
+  const canGoPrevious = currentPage > 1
+  const canGoNext = currentPage < totalPages
+
+  return {
+    handlePageChange,
+    canGoPrevious,
+    canGoNext
+  }
 }
 
 /**
@@ -69,14 +92,11 @@ export function usePagination({
     [currentPage, totalPages]
   )
 
-  const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= totalPages) {
-      setCurrentPage(page)
-    }
-  }
-
-  const canGoPrevious = currentPage > 1
-  const canGoNext = currentPage < totalPages
+  const { handlePageChange, canGoPrevious, canGoNext } = usePaginationLogic(
+    currentPage,
+    totalPages,
+    setCurrentPage
+  )
 
   return {
     currentPage,
@@ -110,14 +130,11 @@ export function useServerPagination({
     [currentPage, totalPages]
   )
 
-  const handlePageChange = (page: number) => {
-    if (page >= 1 && page <= totalPages) {
-      setCurrentPage(page)
-    }
-  }
-
-  const canGoPrevious = currentPage > 1
-  const canGoNext = currentPage < totalPages
+  const { handlePageChange, canGoPrevious, canGoNext } = usePaginationLogic(
+    currentPage,
+    totalPages,
+    setCurrentPage
+  )
 
   return {
     currentPage,
