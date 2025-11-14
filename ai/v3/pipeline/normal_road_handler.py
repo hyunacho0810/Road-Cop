@@ -58,10 +58,10 @@ class NormalRoadHandler:
     def __init__(self,
                  fps: float = 15.0,
                  lane_distance_threshold: float = 30.0,
-                 straddle_time_threshold: float = 3.0,
+                 straddle_time_threshold: float = 10.0,
                  lane_change_window: float = 3.0,
                  simultaneous_window: float = 4.0,
-                 stopline_overlap_threshold: float = 0.3):
+                 stopline_overlap_threshold: float = 0.8):
         """
         Args:
             fps: 프레임 레이트
