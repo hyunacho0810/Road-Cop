@@ -21,9 +21,13 @@ pipeline {
         stage('Environment Check') {
             steps {
                 echo '🔍 Checking environment...'
+                script {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
+                    echo "Raw GIT_BRANCH: ${env.GIT_BRANCH}"
+                    echo "Normalized branch: ${branchName}"
+                    echo "Commit: ${env.GIT_COMMIT}"
+                }
                 sh '''
-                    echo "Current branch: ${GIT_BRANCH}"
-                    echo "Commit: ${GIT_COMMIT}"
                     docker --version
                     docker-compose --version
                 '''
@@ -50,11 +54,9 @@ ENDSSH
         
         stage('Build Docker Images') {
             when {
-                anyOf {
-                    branch 'release'
-                    branch 'origin/release'
-                    branch 'master'
-                    branch 'origin/master'
+                expression {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
+                    return branchName == 'release' || branchName == 'master'
                 }
             }
             steps {
@@ -70,7 +72,10 @@ ENDSSH
         
         stage('Run Tests') {
             when {
-                branch 'release'
+                expression {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
+                    return branchName == 'release'
+                }
             }
             steps {
                 echo '🧪 Running tests on EC2...'
@@ -85,9 +90,9 @@ ENDSSH
         
         stage('Deploy to Staging (Release)') {
             when {
-                anyOf {
-                    branch 'release'
-                    branch 'origin/release'
+                expression {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
+                    return branchName == 'release'
                 }
             }
             steps {
@@ -144,9 +149,9 @@ ENDSSH
         
         stage('Deploy to Production (Master)') {
             when {
-                anyOf {
-                    branch 'master'
-                    branch 'origin/master'
+                expression {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
+                    return branchName == 'master'
                 }
             }
             steps {
