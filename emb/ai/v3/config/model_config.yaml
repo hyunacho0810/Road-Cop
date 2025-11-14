@@ -2,14 +2,14 @@
 
 # YOLO Detection (Crosswalk + Stopline)
 yolo:
-  model_path: "checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.pt"  # 새로 학습한 통합 모델
+  model_path: "emb/ai/v3/checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.pt"  # 새로 학습한 통합 모델
   device: "cuda"  # Use CUDA for GPU acceleration on Jetson Orin Nano
   conf_threshold: 0.3
   iou_threshold: 0.5
 
 # Lane Detection (U-Net Segmentation)
 lane:
-  model_path: "checkpoints/line_detect/lane_seg_epoch40.pt"
+  model_path: "emb/ai/v3/checkpoints/line_detect/lane_seg_epoch40.pt"
   device: "cuda"  # Use CUDA for GPU acceleration on Jetson Orin Nano
   confidence_threshold: 0.5
 

@@ -16,13 +16,13 @@ from typing import List, Dict, Optional
 import yaml
 from tqdm import tqdm
 
-from models import YOLODetector, LaneDetector, SimpleTracker
-from pipeline.scene_classifier import SceneClassifier
-from pipeline.intersection_handler import IntersectionHandler
-from pipeline.normal_road_handler import NormalRoadHandler, LaneInfo
-from pipeline.violation_types import ViolationTracker, ViolationType
-from pipeline.frame_buffer import FrameBuffer, FutureFrameCollector
-from pipeline.output_generator import OutputGenerator
+from emb.ai.v3.models import YOLODetector, LaneDetector, SimpleTracker
+from emb.ai.v3.pipeline.scene_classifier import SceneClassifier
+from emb.ai.v3.pipeline.intersection_handler import IntersectionHandler
+from emb.ai.v3.pipeline.normal_road_handler import NormalRoadHandler, LaneInfo
+from emb.ai.v3.pipeline.violation_types import ViolationTracker, ViolationType
+from emb.ai.v3.pipeline.frame_buffer import FrameBuffer, FutureFrameCollector
+from emb.ai.v3.pipeline.output_generator import OutputGenerator
 
 
 class RoadCopPipeline:
