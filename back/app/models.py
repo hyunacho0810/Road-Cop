@@ -98,9 +98,9 @@ class CarInfo(Base):
 
     id = Column(String(20), primary_key=True, comment="PK, 차량 번호")
     car_type = Column(String(255), nullable=False, comment="차량 종류", default="승용차")
-    name = Column(String(20), nullable=False, comment="소유자 이름")
-    address = Column(String(255), nullable=False, comment="소유자 주소")
-    phone_number = Column(String(20), nullable=False, comment="소유자 전화번호")
+    name = Column(String(20), nullable=False, comment="소유자 이름", default="미확인 운전자")
+    address = Column(String(255), nullable=False, comment="소유자 주소", default="미확인 주소")
+    phone_number = Column(String(20), nullable=False, comment="소유자 전화번호", default="미확인 전화번호")
 
 
 class VideoQR(Base):

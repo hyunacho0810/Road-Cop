@@ -5,7 +5,7 @@ from datetime import datetime, timezone, timedelta
 from sqlalchemy.orm import Session
 
 from app.database import SessionLocal
-from app.models import CCTV, ViolationEvent, Notice, VideoQR
+from app.models import CCTV, ViolationEvent, Notice, VideoQR, CarInfo
 from app.utils.mqtt_manager import mqtt_client
 from app.utils.auth_utils import generate_qr_token
 from app.utils.violation_utils import generate_notice_number
@@ -21,7 +21,7 @@ logger.info("🔵 violations_mqtt.py 모듈 로드됨!")
 def on_mqtt_connect(client, flags, rc, properties):
     """브로커 연결 성공 시 자동 호출"""
     if rc == 0:
-        logger.info(f"✅ MQTT 브로커 연결 성공")
+        logger.info("✅ MQTT 브로커 연결 성공")
 
         # 환경변수에서 정의된 Heartbeat 토픽 구독
         heartbeat_topic = os.getenv('TOPIC_HEARTBEAT', 'traffic/siteA/cam01/heartbeat')
@@ -35,7 +35,7 @@ def on_mqtt_connect(client, flags, rc, properties):
 @mqtt_client.on_disconnect()
 def on_mqtt_disconnect(client, packet, exc=None):
     """브로커 연결 끊김 시 자동 호출"""
-    logger.warning(f"⚠️ MQTT 연결 끊김, 재연결 시도 중...")
+    logger.warning("⚠️ MQTT 연결 끊김, 재연결 시도 중...")
 
 
 @mqtt_client.on_message()
@@ -124,6 +124,11 @@ async def handle_upload_complete(topic: str, payload: dict):
         now_utc = datetime.now(timezone.utc)
         event.status = "SUCCEED"
         event.updated_at = now_utc
+
+        # 차량번호 DB에 존재하는지 확인
+        car = db.query(CarInfo).filter(CarInfo.id == event.license_plate).first()
+        if not car:
+            db.add(CarInfo(id=event.license_plate))
 
         # Notice 생성 (HTTP 버전과 동일)
         notice_number = generate_notice_number(event.type_fk, now_utc, db)
