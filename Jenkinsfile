@@ -146,7 +146,7 @@ ENDSSH
                         done
                         
                         # Nginx 전환
-                        echo "set \\\\\$service_url \$TARGET;" > nginx/conf.d/service-env.inc
+                        echo "set \\\$service_url \$TARGET;" > nginx/conf.d/service-env.inc
                         docker cp nginx/conf.d/service-env.inc nginxserver:/etc/nginx/conf.d/
                         docker exec nginxserver nginx -s reload
                         
