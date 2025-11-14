@@ -61,7 +61,7 @@ fastapi_app = FastAPI(
     docs_url="/docs" if ENV == "development" else None,
     redoc_url="/redoc" if ENV == "development" else None,
     openapi_url="/openapi.json" if ENV == "development" else None,
-    # redirect_slashes=True (기본값) - trailing slash 자동 처리
+    redirect_slashes=False  # trailing slash 자동 리다이렉트 비활성화
 )
 
 fastapi_app.add_middleware(
