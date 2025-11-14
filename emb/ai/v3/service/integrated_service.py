@@ -16,6 +16,8 @@ from pathlib import Path
 # 캡처 모듈
 from emb.src.camera.base_capture import BaseCapture
 from emb.src.camera.hls_capture import HlsCapture
+from emb.src.camera.mp4_capture import Mp4Capture
+
 
 try:
     from emb.src.camera.csi_capture_gst import CsiConfig, CsiCaptureGst as CsiCapture
@@ -81,12 +83,20 @@ class CameraProcessor:
         self.target_width = target_width
         self.target_height = target_height
 
+        # 🔑 실시간 스트리밍 모드: 미래 프레임 수집 비활성화
+        self.realtime_mode = True
+
         self._frame_idx = 0
         self._last_enqueue_ts = 0.0
         self.stop_flag = threading.Event()
 
-        self.frame_queue = queue.Queue(maxsize=max_queue_size)
+        # 3-Thread 구조: Capture → Inference → Uploader
+        self.frame_queue = queue.Queue(maxsize=3)  # 프레임 큐 (최신 유지)
+        self.upload_queue = queue.Queue(maxsize=50)  # 업로드 큐 (여유있게)
         self.capture: Optional[BaseCapture] = None
+
+        # 🔑 산출물 경로 공유 딕셔너리 (violation_id -> output_paths)
+        self.completed_outputs = {}  # Thread-safe: Inference가 쓰고, Uploader가 읽음
 
         self.stats = {
             "total_frames": 0,
@@ -121,13 +131,23 @@ class CameraProcessor:
             )
             self.capture = CsiCapture(csi_config)
 
-        else:
+        elif self.config.camera_type == "hls":
             self.capture = HlsCapture(
                 url=self.config.source,
                 buffer_size=1,
                 reconnect_attempts=3,
                 low_latency=True,
             )
+        
+        elif self.config.camera_type == "mp4":
+            self.capture = Mp4Capture(
+                file_path=self.config.source,
+                loop=False
+            )
+        
+        else:
+            raise ValueError(f"지원하지 않는 camera_type: {self.config.camera_type}")
+
 
         self.capture.open()
         print(f"[{self.config.camera_id}] ✓ 연결 성공")
@@ -175,6 +195,9 @@ class CameraProcessor:
     # ------------------------------------------------------------
     def inference_loop(self):
         print(f"[{self.config.camera_id}] Inference 스레드 시작")
+        
+        # 🔍 디버깅용 변수
+        frame_count = 0
 
         while not self.stop_flag.is_set():
             try:
@@ -182,10 +205,181 @@ class CameraProcessor:
             except queue.Empty:
                 continue
 
+            # 🔍 프레임 카운트 증가
+            frame_count += 1
+            
+            # 🔍 디버깅: 10프레임마다만 상세 로그 (1, 2, 3, 11, 21, 31, ...)
+            debug_detail = (frame_count % 10 == 1) or (frame_count <= 3)
+            
+            # 🔍 디버깅 로그 - 프레임 처리 시작
+            if debug_detail:
+                print(f"\n{'='*70}")
+                print(f"[{self.config.camera_id}] 🎬 프레임 #{frame_count} 처리 시작")
+                print(f"{'='*70}")
+                print(f"📐 프레임 크기: {frame.shape}")
+
+            # ------------------------------
+            #    ⭐ Pipeline 전체 처리 시간 측정
+            # ------------------------------
             t0 = time.time()
             result = self.pipeline.process_frame(frame)
             proc_ms = (time.time() - t0) * 1000
 
+            # 🔍 디버깅 로그 - Pipeline 처리 결과
+            if debug_detail:
+                print(f"⏱️  Pipeline 처리 시간: {proc_ms:.1f}ms")
+                
+                # YOLO 검출 결과
+                vehicles = result.get('vehicles', []) if result else []
+                crosswalks = result.get('crosswalks', []) if result else []
+                stoplines = result.get('stoplines', []) if result else []
+                
+                print(f"\n📦 YOLO 검출 결과:")
+                print(f"   🚗 차량: {len(vehicles)}대")
+                print(f"   🚶 횡단보도: {len(crosswalks)}개")
+                print(f"   🛑 정지선: {len(stoplines)}개")
+                
+                if vehicles:
+                    print(f"\n   차량 상세:")
+                    for i, v in enumerate(vehicles[:3]):
+                        bbox = v['bbox']
+                        conf = v['conf']
+                        vclass = v['class']
+                        print(f"     [{i+1}] {vclass} | Conf: {conf:.3f} | BBox: [{bbox[0]:.0f}, {bbox[1]:.0f}, {bbox[2]:.0f}, {bbox[3]:.0f}]")
+                    if len(vehicles) > 3:
+                        print(f"     ... 외 {len(vehicles) - 3}대")
+                else:
+                    print(f"   ⚠️  검출된 차량 없음!")
+                
+                # Tracker 추적 결과
+                tracks = result.get('tracks', []) if result else []
+                print(f"\n🎯 Tracker 추적 결과:")
+                print(f"   추적 중인 차량: {len(tracks)}대")
+                
+                if tracks:
+                    print(f"\n   추적 차량 상세:")
+                    for i, t in enumerate(tracks[:3]):
+                        if isinstance(t, dict):
+                            track_id = t.get('track_id')
+                            bbox = t.get('bbox')
+                        else:
+                            track_id = getattr(t, 'track_id', None)
+                            bbox = getattr(t, 'bbox', None)
+                        
+                        if bbox:
+                            print(f"     [Track ID: {track_id}] BBox: [{bbox[0]:.0f}, {bbox[1]:.0f}, {bbox[2]:.0f}, {bbox[3]:.0f}]")
+                    if len(tracks) > 3:
+                        print(f"     ... 외 {len(tracks) - 3}대")
+                else:
+                    print(f"   ⚠️  추적 중인 차량 없음!")
+                    if hasattr(self.pipeline, "tracker"):
+                        print(f"   💡 힌트: min_hits={self.pipeline.tracker.min_hits} 프레임 이상 검출되어야 추적 시작")
+                    if vehicles:
+                        print(f"   💡 YOLO는 {len(vehicles)}대 검출했지만 아직 min_hits 조건 미달")
+                
+                # 차선 검출 결과
+                lanes = result.get('lanes', []) if result else []
+                scene_type = result.get('scene_type', 'unknown') if result else 'unknown'
+                
+                print(f"\n🛣️  차선 검출 결과:")
+                print(f"   씬 타입: {scene_type}")
+                print(f"   검출된 차선: {len(lanes)}개")
+                
+                if lanes:
+                    print(f"\n   차선 상세:")
+                    for i, lane in enumerate(lanes[:3]):
+                        lane_id = lane.get('lane_id', i)
+                        lane_type = lane.get('lane_type', 'unknown')
+                        points_count = len(lane.get('points', []))
+                        print(f"     [Lane {lane_id}] Type: {lane_type} | Points: {points_count}개")
+                    if len(lanes) > 3:
+                        print(f"     ... 외 {len(lanes) - 3}개")
+
+            # ------------------------------
+            #    ⭐⭐  시각화 + 디버그 저장 비용 측정  ⭐⭐
+            # ------------------------------
+            vis = result.get("visualization") if result else None
+            
+            if debug_detail:
+                print(f"\n🎨 시각화 결과:")
+                if vis is not None:
+                    print(f"   ✅ 시각화 프레임 생성됨")
+                    print(f"   📐 크기: {vis.shape}")
+                    print(f"   🎨 타입: {vis.dtype}")
+                    
+                    # 픽셀 값 샘플링 (바운딩박스 색상 확인)
+                    green_pixels = ((vis[:, :, 0] == 0) & 
+                                    (vis[:, :, 1] == 255) & 
+                                    (vis[:, :, 2] == 0)).sum()
+                    
+                    red_pixels = ((vis[:, :, 0] == 0) & 
+                                (vis[:, :, 1] == 0) & 
+                                (vis[:, :, 2] == 255)).sum()
+                    
+                    blue_pixels = ((vis[:, :, 0] == 255) & 
+                                (vis[:, :, 1] == 0) & 
+                                (vis[:, :, 2] == 0)).sum()
+                    
+                    print(f"   🟢 초록색 픽셀 (차량 bbox): {green_pixels}개")
+                    print(f"   🔴 빨간색 픽셀 (위반 bbox): {red_pixels}개")
+                    print(f"   🔵 파란색 픽셀 (횡단보도): {blue_pixels}개")
+                    
+                    tracks = result.get('tracks', []) if result else []
+                    if green_pixels == 0 and len(tracks) > 0:
+                        print(f"   ⚠️  경고: 추적 차량 {len(tracks)}대 있는데 초록색 바운딩박스가 안 그려짐!")
+                        print(f"   🔍 원인 분석:")
+                        print(f"      - tracks 데이터 구조 문제 가능성")
+                        print(f"      - _visualize_realtime() 함수 버그 가능성")
+                        
+                        if tracks:
+                            first_track = tracks[0]
+                            print(f"      - First track type: {type(first_track)}")
+                            if isinstance(first_track, dict):
+                                print(f"      - First track keys: {first_track.keys()}")
+                            else:
+                                print(f"      - First track attrs: {[attr for attr in dir(first_track) if not attr.startswith('_')]}")
+                    
+                    # 디버그용 프레임 저장 (처음 5프레임만) + 시간 측정
+                    if frame_count <= 5:
+                        debug_path = f"/tmp/debug_{self.config.camera_id}_frame_{frame_count:04d}.jpg"
+                        t_dbg = time.time()
+                        cv2.imwrite(debug_path, vis)
+                        dbg_ms = (time.time() - t_dbg) * 1000
+                        print(f"   💾 디버그 프레임 저장: {debug_path} ({dbg_ms:.1f}ms)")
+                        print(f"      (이 파일을 열어서 바운딩박스 확인 가능)")
+                else:
+                    print(f"   ❌ 시각화 프레임이 None!")
+                    if hasattr(self.pipeline, "enable_visualization"):
+                        print(f"   💡 enable_visualization 설정: {self.pipeline.enable_visualization}")
+
+            # 실제 모니터 출력 + 비용 측정
+            if vis is not None:
+                t_visio = time.time()
+                cv2.imshow(self.config.camera_id, vis)
+                cv2.waitKey(1)
+                visio_ms = (time.time() - t_visio) * 1000
+                if debug_detail:
+                    print(f"   👁️ imshow + waitKey 비용: {visio_ms:.1f}ms")
+
+            # 🔍 디버깅 로그 - 설정 정보 (첫 프레임만)
+            if frame_count == 1:
+                print(f"\n⚙️  현재 Pipeline 설정:")
+                if hasattr(self.pipeline, "yolo"):
+                    print(f"   YOLO conf_threshold: {getattr(self.pipeline.yolo, 'conf_threshold', 'N/A')}")
+                elif hasattr(self.pipeline, "yolo_detector"):
+                    print(f"   YOLO conf_threshold: {getattr(self.pipeline.yolo_detector, 'conf_threshold', 'N/A')}")
+                if hasattr(self.pipeline, "tracker"):
+                    print(f"   Tracker min_hits: {self.pipeline.tracker.min_hits}")
+                    print(f"   Tracker max_age: {self.pipeline.tracker.max_age}")
+                    print(f"   Tracker iou_threshold: {self.pipeline.tracker.iou_threshold}")
+                if hasattr(self.pipeline, "min_violation_confidence"):
+                    print(f"   Violation min_confidence: {self.pipeline.min_violation_confidence}")
+                if hasattr(self.pipeline, "enable_visualization"):
+                    print(f"   Enable visualization: {self.pipeline.enable_visualization}")
+            
+            if debug_detail:
+                print(f"{'='*70}\n")
+            
             # 추론 통계
             self.stats["processed_frames"] += 1
             self.stats["inference_time_ms"].append(proc_ms)
@@ -199,20 +393,182 @@ class CameraProcessor:
                 self.stats["inference_time_ms"]
             )
 
-            # 위반 처리
+            # 🔑 완성된 산출물 처리 (Pipeline에서 5초 후 생성 완료)
+            completed_outputs = result.get("completed_outputs", {})
+            if completed_outputs:
+                for violation_id, output_paths in completed_outputs.items():
+                    print(f"\n[{self.config.camera_id}] 📦 산출물 완성 (Violation ID: {violation_id})")
+                    print(f"  - 이미지: {Path(output_paths.get('violation_image', '')).name if output_paths.get('violation_image') else 'N/A'}")
+                    print(f"  - 영상: {Path(output_paths.get('video_clip', '')).name if output_paths.get('video_clip') else 'N/A'}")
+
+                    # 🔑 공유 딕셔너리에 저장 (Uploader 스레드가 사용)
+                    self.completed_outputs[violation_id] = output_paths
+
+            # 위반 처리 - 업로드 큐에 넣기 (비동기)
             violations = result.get("violations", []) if result else []
             for v in violations:
                 self.stats["violations"] += 1
                 print(
                     f"\n[{self.config.camera_id}] 🚨 위반 감지 - Type {v['violation_type']} | Track {v['track_id']} | conf={v['confidence']:.2f}"
                 )
-                self._handle_violation(v, frame)
+
+                # 🔑 실시간 모드: 즉시 산출물 생성 (미래 프레임 수집 건너뛰기)
+                if self.realtime_mode:
+                    output_paths = self._generate_realtime_outputs(v, frame, result)
+                    v['output_paths'] = output_paths
+
+                # 업로드 큐에 넣기 (Thread 3에서 처리)
+                # 🔑 violation_id를 함께 전달 (Pipeline에서 부여한 고유 ID)
+                self.upload_queue.put({
+                    'violation': v,
+                    'frame': frame.copy(),  # 프레임 복사
+                    'result': result,
+                    'violation_id': v.get('violation_id')  # Pipeline의 violation_id
+                })
 
         print(f"[{self.config.camera_id}] Inference 스레드 종료")
 
     # ------------------------------------------------------------
-    def _handle_violation(self, v: Dict, frame):
+    def _generate_realtime_outputs(self, violation: Dict, frame: np.ndarray, result: Dict) -> Dict:
+        """
+        실시간 모드: 즉시 산출물 생성 (미래 프레임 수집 없이)
+
+        Args:
+            violation: 위반 정보
+            frame: 현재 프레임
+            result: Pipeline 결과
+
+        Returns:
+            output_paths: 생성된 파일 경로
+        """
+        from datetime import datetime
+        import cv2
+
+        track_id = violation['track_id']
+        violation_type = violation['violation_type']
+        bbox = violation['bbox']
+
+        # 파일명 생성
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        prefix = f"violation_{track_id}_{violation_type}_{timestamp}"
+
+        output_paths = {}
+        base_dir = Path("outputs/violations")
+
         try:
+            # 1. 위반 순간 이미지 (시각화 포함)
+            vis_frame = result.get('visualization', frame)
+            img_path = base_dir / "images" / f"{prefix}_violation.jpg"
+            cv2.imwrite(str(img_path), vis_frame)
+            output_paths['violation_image'] = str(img_path)
+
+            # 2. 차량 확대 이미지
+            x1, y1, x2, y2 = [int(v) for v in bbox]
+            x1, y1 = max(0, x1), max(0, y1)
+            x2, y2 = min(frame.shape[1], x2), min(frame.shape[0], y2)
+
+            vehicle_crop = frame[y1:y2, x1:x2]
+            if vehicle_crop.size > 0:
+                crop_path = base_dir / "crops" / f"{prefix}_vehicle.jpg"
+                cv2.imwrite(str(crop_path), vehicle_crop)
+                output_paths['vehicle_crop'] = str(crop_path)
+
+            # 3. 번호판 확대 (간단 버전: 차량 하단 1/3)
+            if vehicle_crop.size > 0:
+                h = vehicle_crop.shape[0]
+                plate_crop = vehicle_crop[int(h * 0.6):, :]
+                if plate_crop.size > 0:
+                    plate_path = base_dir / "crops" / f"{prefix}_plate.jpg"
+                    cv2.imwrite(str(plate_path), plate_crop)
+                    output_paths['plate_crop'] = str(plate_path)
+
+            # 4. JSON 메타데이터
+            import json
+            metadata = {
+                'track_id': track_id,
+                'violation_type': int(violation_type),
+                'confidence': violation['confidence'],
+                'frame_idx': violation['frame_idx'],
+                'bbox': bbox,
+                'timestamp': timestamp,
+                'metadata': violation.get('metadata', {}),
+                'mode': 'realtime'
+            }
+            json_path = base_dir / "json" / f"{prefix}_metadata.json"
+            with open(json_path, 'w') as f:
+                json.dump(metadata, f, indent=2)
+            output_paths['json'] = str(json_path)
+
+            print(f"[{self.config.camera_id}] 📦 실시간 산출물 생성 완료 (Track {track_id})")
+            print(f"  - 이미지: {img_path.name}")
+            print(f"  - 차량 크롭: {crop_path.name if 'vehicle_crop' in output_paths else 'N/A'}")
+
+        except Exception as e:
+            print(f"[{self.config.camera_id}] ❌ 실시간 산출물 생성 실패: {e}")
+            import traceback
+            traceback.print_exc()
+
+        return output_paths
+
+    # ------------------------------------------------------------
+    def uploader_loop(self):
+        """Thread 3: 업로드 전담 스레드 (S3 + MQTT)"""
+        print(f"[{self.config.camera_id}] Uploader 스레드 시작")
+
+        while not self.stop_flag.is_set():
+            try:
+                upload_data = self.upload_queue.get(timeout=1.0)
+            except queue.Empty:
+                continue
+
+            v = upload_data['violation']
+            frame = upload_data['frame']
+            violation_id = upload_data.get('violation_id')
+
+            # 🔑 실시간 모드: 이미 산출물이 생성되어 있으므로 대기 불필요
+            if not self.realtime_mode:
+                # ⏳ 산출물 생성 대기 (Pipeline에서 미래 5초 수집 완료까지)
+                # 능동적으로 대기: 최대 10초까지 0.5초마다 확인
+                max_wait_seconds = 10.0
+                check_interval = 0.5
+                elapsed = 0.0
+
+                print(f"[{self.config.camera_id}] ⏳ 위반 Track {v['track_id']} 산출물 생성 대기 중... (최대 {max_wait_seconds}초)")
+
+                while elapsed < max_wait_seconds:
+                    # 🔑 공유 딕셔너리에서 완성된 산출물 경로 확인
+                    if violation_id is not None and violation_id in self.completed_outputs:
+                        v['output_paths'] = self.completed_outputs[violation_id]
+                        print(f"[{self.config.camera_id}] ✅ 산출물 경로 확인 완료 (Violation ID: {violation_id}, 대기 시간: {elapsed:.1f}초)")
+                        # 메모리 절약: 사용 후 삭제
+                        del self.completed_outputs[violation_id]
+                        break
+
+                    time.sleep(check_interval)
+                    elapsed += check_interval
+                else:
+                    # 타임아웃: Fallback 사용
+                    print(f"[{self.config.camera_id}] ⚠️  산출물 경로 미확인 (Violation ID: {violation_id}, {elapsed:.1f}초 대기) - Fallback 사용 예정")
+            else:
+                # 실시간 모드: 즉시 업로드
+                print(f"[{self.config.camera_id}] 🚀 실시간 모드: 즉시 업로드 시작 (Track {v['track_id']})")
+
+            # S3 업로드 + MQTT 발행
+            try:
+                self._handle_violation_upload(v, frame)
+            except Exception as e:
+                print(f"[{self.config.camera_id}] ❌ 업로드 실패: {e}")
+                self.stats["uploads_failed"] += 1
+            finally:
+                self.upload_queue.task_done()
+
+        print(f"[{self.config.camera_id}] Uploader 스레드 종료")
+
+    # ------------------------------------------------------------
+    def _handle_violation_upload(self, v: Dict, frame):
+        """업로드 처리 (기존 _handle_violation 로직)"""
+        try:
+            # MQTT 위반 감지 알림
             if self.mqtt_client:
                 self.mqtt_client.publish_violation_detected(
                     site_id=self.config.site_id,
@@ -222,17 +578,32 @@ class CameraProcessor:
                     confidence=v["confidence"],
                 )
 
+            # S3 업로드
             if self.enable_s3_upload:
                 self._upload_to_s3(v)
 
         except Exception as e:
-            print(f"[{self.config.camera_id}] ERROR handle violation: {e}")
+            print(f"[{self.config.camera_id}] ERROR handle violation upload: {e}")
+            raise
 
     # ------------------------------------------------------------
     def _upload_to_s3(self, v: Dict):
         try:
             first_idx = v.get("first_frame_idx", v.get("frame_idx", 0))
             license_plate = v.get("metadata", {}).get("license_plate")
+
+            # 🔑 Pipeline이 생성한 산출물 경로 확인
+            output_paths = v.get("output_paths")
+
+            if not output_paths:
+                print(f"[{self.config.camera_id}] ⚠️  산출물이 아직 생성되지 않음 (Track {v['track_id']})")
+                # Fallback: glob으로 최신 파일 검색
+                output_paths = self._find_latest_outputs(v)
+
+            if not output_paths:
+                print(f"[{self.config.camera_id}] ❌ 산출물을 찾을 수 없음 (Track {v['track_id']})")
+                self.stats["uploads_failed"] += 1
+                return
 
             response = self.backend_client.create_violation(
                 cctv_id=self.config.camera_id,
@@ -246,12 +617,20 @@ class CameraProcessor:
                 return
 
             uploads = response["uploads"]
-            base = Path("outputs/violations")
             upload_results = {}
 
+            # 🔑 Pipeline의 output_paths를 백엔드 요구사항에 매핑
+            file_mapping = {
+                "video": output_paths.get("video_clip"),
+                "sceneImage": output_paths.get("violation_image"),
+                "licensePlateImage": output_paths.get("plate_crop"),
+                "carImage": output_paths.get("vehicle_crop"),
+            }
+
             for ft, info in uploads.items():
-                file_path = self._get_output_path(base, v, ft)
-                if file_path and file_path.exists():
+                file_path = file_mapping.get(ft)
+
+                if file_path and Path(file_path).exists():
                     ok = self.s3_uploader.upload_file(
                         file_path=str(file_path),
                         presigned_url=info["url"],
@@ -260,8 +639,13 @@ class CameraProcessor:
                     upload_results[ft] = ok
                     if ok:
                         self.stats["uploads_success"] += 1
+                        print(f"[{self.config.camera_id}] ✅ {ft} 업로드 성공: {Path(file_path).name}")
                     else:
                         self.stats["uploads_failed"] += 1
+                        print(f"[{self.config.camera_id}] ❌ {ft} 업로드 실패: {Path(file_path).name}")
+                else:
+                    print(f"[{self.config.camera_id}] ⚠️  {ft} 파일 없음: {file_path}")
+                    self.stats["uploads_failed"] += 1
 
             if self.mqtt_client:
                 self.mqtt_client.publish_violation_uploaded(
@@ -274,9 +658,49 @@ class CameraProcessor:
         except Exception as e:
             self.stats["uploads_failed"] += 1
             print(f"[{self.config.camera_id}] ERROR uploading: {e}")
+            import traceback
+            traceback.print_exc()
+
+    # ------------------------------------------------------------
+    def _find_latest_outputs(self, v: Dict):
+        """
+        Fallback: glob으로 최신 산출물 검색
+        Pipeline이 생성한 파일명 형식: violation_{track_id}_{violation_type}_{timestamp}_*
+        """
+        base = Path("outputs/violations")
+        track_id = v['track_id']
+        vtype = v['violation_type']
+
+        # 해당 track_id + violation_type으로 시작하는 파일들 검색
+        pattern_prefix = f"violation_{track_id}_{vtype}_"
+
+        try:
+            # 각 디렉토리에서 최신 파일 찾기
+            images = sorted((base / "images").glob(f"{pattern_prefix}*_violation.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)
+            videos = sorted((base / "videos").glob(f"{pattern_prefix}*.mp4"), key=lambda p: p.stat().st_mtime, reverse=True)
+            vehicle_crops = sorted((base / "crops").glob(f"{pattern_prefix}*_vehicle.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)
+            plate_crops = sorted((base / "crops").glob(f"{pattern_prefix}*_plate.jpg"), key=lambda p: p.stat().st_mtime, reverse=True)
+
+            if not images and not videos:
+                return None
+
+            output_paths = {
+                "violation_image": str(images[0]) if images else None,
+                "video_clip": str(videos[0]) if videos else None,
+                "vehicle_crop": str(vehicle_crops[0]) if vehicle_crops else None,
+                "plate_crop": str(plate_crops[0]) if plate_crops else None,
+            }
+
+            print(f"[{self.config.camera_id}] 🔍 Fallback으로 산출물 검색 성공 (Track {track_id})")
+            return output_paths
+
+        except Exception as e:
+            print(f"[{self.config.camera_id}] ❌ Fallback 검색 실패: {e}")
+            return None
 
     # ------------------------------------------------------------
     def _get_output_path(self, base: Path, v: Dict, t: str):
+        """Legacy 함수 (사용하지 않음)"""
         vid = f"{v['track_id']}_{v.get('first_frame_idx', v.get('frame_idx', 0))}"
 
         if t == "video":
@@ -291,15 +715,23 @@ class CameraProcessor:
 
     # ------------------------------------------------------------
     def run(self):
+        """3-Thread 병렬 구조 시작"""
         self.stats["start_time"] = time.time()
 
-        cap_t = threading.Thread(target=self.capture_loop, daemon=True)
-        inf_t = threading.Thread(target=self.inference_loop, daemon=True)
+        # Thread 1: 영상 캡처
+        capture_thread = threading.Thread(target=self.capture_loop, daemon=True, name=f"Capture-{self.config.camera_id}")
 
-        cap_t.start()
-        inf_t.start()
+        # Thread 2: 추론 (YOLO + Lane 순차)
+        inference_thread = threading.Thread(target=self.inference_loop, daemon=True, name=f"Inference-{self.config.camera_id}")
 
-        return cap_t, inf_t
+        # Thread 3: 업로드 (S3 + MQTT)
+        uploader_thread = threading.Thread(target=self.uploader_loop, daemon=True, name=f"Uploader-{self.config.camera_id}")
+
+        capture_thread.start()
+        inference_thread.start()
+        uploader_thread.start()
+
+        return [capture_thread, inference_thread, uploader_thread]
 
     def stop(self):
         self.stop_flag.set()
@@ -399,12 +831,12 @@ class RoadCopIntegratedService:
 
     # ------------------------------------------------------------
     def run(self):
-        print("\n▶️ 서비스 시작")
+        print("\n▶️ 서비스 시작 (3-Thread 병렬 구조)")
 
-        # 카메라 스레드
+        # 카메라별 3개 스레드 시작
         for cam_id, proc in self.processors.items():
-            cap_t, inf_t = proc.run()
-            self.threads.extend([cap_t, inf_t])
+            threads = proc.run()  # [capture, inference, uploader]
+            self.threads.extend(threads)
 
         # 통계 스레드 시작
         stats_thread = threading.Thread(target=self._stats_loop, daemon=True)
@@ -446,6 +878,10 @@ class RoadCopIntegratedService:
                 print(f"  처리 프레임: {st['processed_frames']}")
                 print(f"  처리 FPS: {fps:.2f}")
                 print(f"  입력 FPS: {effective_fps:.2f}")
+
+                print("  큐 상태")
+                print(f"    - frame_queue: {proc.frame_queue.qsize()}/3")
+                print(f"    - upload_queue: {proc.upload_queue.qsize()}/50")
 
                 print("  드롭")
                 print(f"    - 큐 오버플로우: {st['dropped_queue_overflow']}")

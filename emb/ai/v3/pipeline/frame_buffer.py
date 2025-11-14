@@ -155,7 +155,10 @@ class FutureFrameCollector:
         
         # 수집 중인 위반들
         self.active_collections: Dict[int, Dict] = {}  # violation_id -> 수집 상태
-        
+
+        # 🔑 완료된 수집들 (삭제하지 않고 보관)
+        self.completed_collections: Dict[int, Dict] = {}  # violation_id -> 수집 데이터
+
         self._violation_id_counter = 0
     
     def start_collection(self, violation_frame_idx: int) -> int:
@@ -183,50 +186,59 @@ class FutureFrameCollector:
     def add_frame(self, frame: np.ndarray, frame_idx: int):
         """
         프레임 추가 (모든 활성 수집에)
-        
+
         Args:
             frame: BGR 이미지
             frame_idx: 프레임 인덱스
         """
         completed = []
-        
+
         for vid, collection in self.active_collections.items():
             # 위반 이후 프레임만 수집
             if frame_idx > collection['violation_frame_idx']:
                 collection['frames'].append(frame.copy())
                 collection['frame_indices'].append(frame_idx)
-                
+
                 # 목표 개수 달성
                 if len(collection['frames']) >= collection['target_count']:
                     completed.append(vid)
-        
-        # 완료된 수집 제거
+
+        # 🔑 완료된 수집을 completed_collections로 이동
         for vid in completed:
+            self.completed_collections[vid] = self.active_collections[vid]
             del self.active_collections[vid]
     
     def get_collection(self, violation_id: int) -> Optional[List[Tuple[np.ndarray, int]]]:
         """
         수집된 프레임 가져오기
-        
+
         Returns:
             frames: [(frame, frame_idx), ...] 또는 None
         """
-        if violation_id not in self.active_collections:
+        # 🔑 완료된 수집과 진행 중인 수집 모두 확인
+        if violation_id in self.completed_collections:
+            collection = self.completed_collections[violation_id]
+        elif violation_id in self.active_collections:
+            collection = self.active_collections[violation_id]
+        else:
             return None
-        
-        collection = self.active_collections[violation_id]
-        
+
         result = []
         for frame, idx in zip(collection['frames'], collection['frame_indices']):
             result.append((frame, idx))
-        
+
         return result
     
     def is_complete(self, violation_id: int) -> bool:
         """수집 완료 여부"""
+        # 🔑 완료된 수집인지 먼저 확인
+        if violation_id in self.completed_collections:
+            return True
+
+        # 진행 중인 수집 확인
         if violation_id not in self.active_collections:
             return False
-        
+
         collection = self.active_collections[violation_id]
         return len(collection['frames']) >= collection['target_count']
     

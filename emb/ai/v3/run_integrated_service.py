@@ -6,7 +6,7 @@ Road-Cop v3 통합 서비스 실행 스크립트
   프로젝트 루트에서:
     python -m emb.ai.v3.run_integrated_service
 
-  또는 ai/v3 디렉토리에서:
+  또는 emb/ai/v3 디렉토리에서:
     python run_integrated_service.py
 """
 
@@ -14,7 +14,9 @@ import sys
 from pathlib import Path
 
 # ---------------------------------------------------------------------
-# PYTHONPATH에 프로젝트 루트를 추가
+# PYTHONPATH에 "emb" 루트 추가
+#   __file__ = .../S13P31A302/emb/ai/v3/run_integrated_service.py
+#   parent.parent.parent = .../S13P31A302/emb
 # ---------------------------------------------------------------------
 project_root = Path(__file__).resolve().parent.parent.parent
 sys.path.insert(0, str(project_root))
@@ -32,48 +34,45 @@ def main():
     print("🚗 Road-Cop v3 통합 서비스 시작")
     print("=" * 70)
 
-    # -----------------------------------------------------------------
-    # config/model_config.yaml (절대경로)
-    # -----------------------------------------------------------------
     v3_dir = Path(__file__).resolve().parent
     config_path = v3_dir / "config" / "model_config.yaml"
 
-    # -----------------------------------------------------------------
-    # 카메라 설정
-    # -----------------------------------------------------------------
     camera_configs = [
-        # CSI 카메라 활성화 시 enabled=True
+        # CSI 카메라
         CameraConfig(
             camera_id="csi_01",
             camera_type="csi",
-            source="0",          # sensor_id
+            source="0",
             site_id="site_001",
-            enabled=False        # 필요하면 True 로
+            enabled=False,
         ),
 
-        # HLS 테스트 스트림
+        # HLS
         CameraConfig(
             camera_id="hls_test",
             camera_type="hls",
-            source="https://strm3.spatic.go.kr/live/299.stream/playlist.m3u8",
+            source="https://utis.changwon.go.kr/live/video7.stream/playlist.m3u8",
             site_id="jinju_001",
-            enabled=True
+            enabled=True,
+        ),
+
+        # MP4 (emb/tests/fixtures/test.mp4 기준)
+        CameraConfig(
+            camera_id="video_test",
+            camera_type="mp4",
+            source="/home/roadcop/workspace/S13P31A302/emb/tests/fixtures/test4.mp4",  # emb 기준 상대 경로
+            site_id="video_test",
+            enabled=False,
         ),
     ]
 
-    # -----------------------------------------------------------------
-    # 서비스 객체 생성
-    # -----------------------------------------------------------------
     service = RoadCopIntegratedService(
         camera_configs=camera_configs,
         config_path=str(config_path),
-        enable_mqtt=False,       # 필요 시 True
-        enable_s3_upload=False,  # 필요 시 True
+        enable_mqtt=False,
+        enable_s3_upload=False,
     )
 
-    # -----------------------------------------------------------------
-    # 실행
-    # -----------------------------------------------------------------
     try:
         service.initialize()
         service.run()
