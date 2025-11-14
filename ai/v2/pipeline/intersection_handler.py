@@ -34,6 +34,7 @@ class IntersectionHandler:
         
         # 차량별 교차로 진입 기록
         self.vehicle_entry: Dict[int, Dict] = {}  # track_id -> 진입 정보
+        self.violation_history: Dict[int, List[int]] = {}  # track_id -> [frame_idx, ...]
         
         print(f"🚦 IntersectionHandler 초기화")
         print(f"  - Dwell time: {dwell_time_threshold}초")
@@ -72,21 +73,18 @@ class IntersectionHandler:
                     self.vehicle_entry[track_id] = {
                         'entry_frame': frame_idx,
                         'entry_time': current_time,
-                        'last_seen_frame': frame_idx,
-                        'violation_reported': False
+                        'last_seen_frame': frame_idx
                     }
                 else:
                     # 업데이트
                     self.vehicle_entry[track_id]['last_seen_frame'] = frame_idx
-                
+
                 # 체류 시간 계산
                 entry_time = self.vehicle_entry[track_id]['entry_time']
                 dwell_time = current_time - entry_time
-                
-                # 위반 판단 (8초 이상 체류)
-                if (dwell_time >= self.dwell_time_threshold and 
-                    not self.vehicle_entry[track_id]['violation_reported']):
-                    
+
+                # 위반 판단 (8초 이상 체류, 중복 위반 가능)
+                if dwell_time >= self.dwell_time_threshold:
                     violations.append({
                         'track_id': track_id,
                         'violation_type': ViolationType.TAILGATING,
@@ -99,10 +97,12 @@ class IntersectionHandler:
                             'intersection_zone': intersection_zone
                         }
                     })
-                    
-                    # 중복 방지
-                    self.vehicle_entry[track_id]['violation_reported'] = True
-                    
+
+                    # 위반 기록
+                    if track_id not in self.violation_history:
+                        self.violation_history[track_id] = []
+                    self.violation_history[track_id].append(frame_idx)
+
                     print(f"🚨 꼬리물기 위반 감지!")
                     print(f"  - Track ID: {track_id}")
                     print(f"  - Frame: {frame_idx}")
@@ -138,7 +138,7 @@ class IntersectionHandler:
                 track_id: {
                     'entry_frame': info['entry_frame'],
                     'dwell_frames': info['last_seen_frame'] - info['entry_frame'],
-                    'violation_reported': info['violation_reported']
+                    'violation_count': len(self.violation_history.get(track_id, []))
                 }
                 for track_id, info in self.vehicle_entry.items()
             }
