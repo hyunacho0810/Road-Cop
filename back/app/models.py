@@ -1,4 +1,4 @@
-from sqlalchemy import Column, ForeignKey, Integer, String, Text, Numeric, JSON, TIMESTAMP, func, DATE, Boolean
+from sqlalchemy import Column, ForeignKey, Integer, String, Text, Numeric, JSON, TIMESTAMP, func, DATE, Boolean, Index
 from sqlalchemy.orm import relationship
 
 # database 에서 생성한 Base 클래스 불러오기
@@ -8,8 +8,10 @@ from app.database import Base
 class PoliceStation(Base):
     # 해당 모델이 사용할 table 이름 설정
     __tablename__ = "police_station"
-    __table_args__ = {"comment": "로그인에 사용하는 유저 정보입니다. 하나의 경찰서가 하나의 유저입니다."}
-
+    __table_args__ = (
+        Index("idx_station_code", "station_code", unique=True),
+        {"comment": "로그인에 사용하는 유저 정보입니다. 하나의 경찰서가 하나의 유저입니다."}
+    )
     # Model의 attribute(column) 생성 -> "="를 사용하여 속성을 정의
     id = Column(Integer, primary_key=True, autoincrement=True, comment="PK")
     # 로그인 ID로 사용할 경찰서 식별코드: RC-{행정기관코드}-{난수} 행정기관코드(https://www.code.go.kr/index.do)
@@ -96,9 +98,9 @@ class CarInfo(Base):
 
     id = Column(String(20), primary_key=True, comment="PK, 차량 번호")
     car_type = Column(String(255), nullable=False, comment="차량 종류", default="승용차")
-    name = Column(String(20), nullable=False, comment="소유자 이름")
-    address = Column(String(255), nullable=False, comment="소유자 주소")
-    phone_number = Column(String(20), nullable=False, comment="소유자 전화번호")
+    name = Column(String(20), nullable=False, comment="소유자 이름", default="미확인 운전자")
+    address = Column(String(255), nullable=False, comment="소유자 주소", default="미확인 주소")
+    phone_number = Column(String(20), nullable=False, comment="소유자 전화번호", default="미확인 전화번호")
 
 
 class VideoQR(Base):

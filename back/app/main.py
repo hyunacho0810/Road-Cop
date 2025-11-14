@@ -19,9 +19,45 @@ import socketio
 # 라우터 import 추가
 from app.routers import auth, violations, notices, dashboards, violations_mqtt
 
-ENV = os.getenv("ENV", "development")
+import logging
+from contextlib import asynccontextmanager
+from apscheduler.schedulers.background import BackgroundScheduler
+from apscheduler.triggers.cron import CronTrigger
+from app.schedulers.cleaner import daily_s3_cleanup, mark_expired_violations_deleted
 
+ENV = os.getenv("ENV", "development")
+logger = logging.getLogger("uvicorn.error")
+scheduler = BackgroundScheduler(timezone="Asia/Seoul")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    # ---- 스케줄러 작업 등록 ----
+    # S3에 저장된 파일 삭제: 매일 00:00 KST
+    scheduler.add_job(
+        daily_s3_cleanup,
+        CronTrigger(hour=0, minute=0, timezone="Asia/Seoul"),  # 매일 00:00 KST
+        id="daily_s3_cleanup",
+        replace_existing=True
+    )
+
+    # ViolationEvent 만료 상태 변경: 매일 00:01 (조금 시간 차 두기)
+    scheduler.add_job(
+        mark_expired_violations_deleted,
+        CronTrigger(hour=0, minute=1, timezone="Asia/Seoul"),
+        id="mark_expired_violations_deleted",
+        replace_existing=True,
+    )
+    scheduler.start()
+    logger.info("Scheduler started")
+    yield
+
+    # ---- 서버 종료 시 스케줄러도 종료 ----
+    scheduler.shutdown()
+    logger.info("Scheduler ended")
+
+app = FastAPI(lifespan=lifespan)
 fastapi_app = FastAPI(
+    lifespan=lifespan,
     docs_url="/docs" if ENV == "development" else None,
     redoc_url="/redoc" if ENV == "development" else None,
     openapi_url="/openapi.json" if ENV == "development" else None,
@@ -137,9 +173,14 @@ fastapi_app.include_router(violations.router)
 fastapi_app.include_router(notices.router)
 fastapi_app.include_router(dashboards.router)
 
-@fastapi_app.get("/")
-async def root():
-    return {"health_status": "ok"}
+@fastapi_app.get("/health")
+def health():
+    """헬스체크 엔드포인트 (Blue-Green 배포용)"""
+    return {
+        "status": "healthy",
+        "service": "traffic-violation-api",
+        "version": "1.0.0"
+    }
 
 
 @fastapi_app.get("/api/v1/mqtt/status")

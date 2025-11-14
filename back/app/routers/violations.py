@@ -118,16 +118,15 @@ async def create_violation_event(
         license_plate=request.license_plate,
         detected_at=detected_time,
         status='PENDING',
-        expiration_date=detected_time + timedelta(days=60),
+        expiration_date=detected_time + timedelta(days=30),
         created_at=datetime.now(timezone.utc)
     )
     db.add(violation_event)
     db.flush()
 
     violation_id = violation_event.id
-
     # 9. S3 경로 생성
-    date_path = detected_time.strftime('%Y/%m/%d')
+    date_path = (detected_time + timedelta(hours=9)).strftime('%Y/%m/%d')
     file_path_head = f"{date_path}/violation_{violation_id}"
 
     video_key = f"{file_path_head}_video.mp4"
@@ -308,105 +307,6 @@ async def create_violation_event(
             created_at=violation_event.created_at.isoformat() + "Z"
         )
     )
-
-
-@router.put(
-    "/{violationId}",
-    response_model=CompleteUploadResponse,
-    responses={
-        400: {"model": ErrorResponse, "description": "업로드 중이 아닌 이벤트 또는 S3 파일 없음"},
-        404: {"model": ErrorResponse, "description": "이벤트 없음"}
-    }
-)
-async def complete_upload(
-        violationId: int,
-        payload: dict = Depends(verify_device_token),
-        db: Session = Depends(get_db)
-):
-    # 1. 이벤트 조회 + 기본 검증
-    event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
-    if not event:
-        raise HTTPException(404, "이벤트를 찾을 수 없습니다.")
-
-    if event.cctv_fk != payload["cctv_id"]:
-        raise HTTPException(403, "해당 이벤트에 대한 권한이 없습니다.")
-
-    if event.status != "PENDING":
-        raise HTTPException(400, "업로드 중인 이벤트가 아닙니다.")
-
-    # 2. 미디어 파일 조회 및 S3 존재 여부 체크
-    media_files = db.query(MediaFile).filter(MediaFile.violation_fk == violationId).all()
-
-    # 필요하다면 이 정도 검증은 하는 게 좋음 (안 하고 싶으면 if 블록은 생략해도 되고)
-    # if not media_files:
-    #     raise HTTPException(400, "등록된 미디어 파일이 없습니다.")
-
-    for media in media_files:
-        try:
-            # file_path_s3를 그대로 key로 쓰는 구조인 것 같아서 이렇게 호출한 건 괜찮아보임
-            s3_service.check_file_exists(s3_key=media.file_path_s3)
-        except ClientError:
-            # TODO: 실제 서비스라면 log 남기고 400으로 막는 게 더 안전할 수도 있음
-            pass
-
-    # 3. CCTV 정보 조회 (Notice에 station_fk 채우기 위함)
-    cctv = db.query(CCTV).filter(CCTV.id == event.cctv_fk).first()
-    if not cctv:
-        # 데이터 정합성 문제라 거의 안 나와야 하는 케이스지만, 방어적으로 처리
-        raise HTTPException(500, "CCTV 정보를 찾을 수 없습니다.")
-
-    # 4. 이벤트 상태 업데이트 + Notice 생성 (한 트랜잭션)
-    now_utc = datetime.now(timezone.utc)
-
-    # 상태 업데이트 (created_at은 건들지 않음)
-    event.status = "SUCCEED"
-    event.updated_at = now_utc  # onupdate=func.now() 있어서 commit 시 DB가 찍어주긴 하지만, 명시적으로 넣어도 무방
-
-    # notice_number 생성
-    notice_number = generate_notice_number(
-        violation_type=event.type_fk,
-        now=now_utc,
-        db=db
-    )
-
-    # Notice 생성
-    notice = Notice(
-        violation_fk=event.id,
-        station_fk=cctv.station_fk,
-        car_fk=event.license_plate,    # CarInfo.id = 차량번호 라는 전제 하에 OK
-        notice_number=notice_number,
-        due_date=now_utc + timedelta(days=30),
-        created_at=now_utc,
-        expires_at=now_utc + timedelta(days=30),
-    )
-    db.add(notice)
-
-    # 5. 한 번에 커밋
-    db.commit()
-    db.refresh(event)
-    db.refresh(notice)
-
-    # 6. Video QR 생성
-    new_notice = db.query(Notice).filter(Notice.notice_number == notice_number).first()
-
-    qr_row = generate_qr_token()
-    qr = VideoQR(
-        qr_token=qr_row["qr_token"],
-        notice_fk=new_notice.id,
-        expires_at=qr_row["expires_at"],
-        created_at=qr_row["created_at"]
-    )
-    db.add(qr)
-    db.commit()
-
-    return CompleteUploadResponse(
-        success=True,
-        data=CompleteUploadData(
-            violation_id=event.id,
-            status=event.status,
-        )
-    )
-
 
 @router.get(
     "/",

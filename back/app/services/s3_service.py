@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import os
 from typing import Dict, Optional
+from datetime import date, datetime, timezone, timedelta
 
 import boto3
 from botocore.exceptions import ClientError
@@ -13,7 +14,7 @@ import logging
 from dotenv import load_dotenv
 
 load_dotenv()
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 
 
 class S3Service:
@@ -200,3 +201,72 @@ class S3Service:
         bucket = parts[0] if len(parts) > 0 else self.bucket_name
         key = parts[1] if len(parts) > 1 else ''
         return bucket, key
+
+    def delete_files_in_date_folder(
+            self,
+    ) -> int:
+        """
+        S3 버킷에서 특정 날짜(기본: 오늘, KST 기준)의 폴더(YYYY/MM/DD/) 아래 모든 파일 삭제
+
+        Args:
+            target_date: 삭제할 날짜 (미지정 시 한국 시간 기준 오늘)
+
+        Returns:
+            int: 실제로 삭제된 파일(오브젝트) 개수
+        """
+        # 한국 시간대 (KST, UTC+9)
+        kst = timezone(timedelta(hours=9))
+        today = datetime.now(kst).date()
+
+        # 폴더 prefix: "YYYY/MM/DD/"
+        prefix = today.strftime("%Y/%m/%d/")
+
+        logger.info(f"Deleting S3 objects under prefix: {prefix} in bucket: {self.bucket_name}")
+
+        deleted_count = 0
+        continuation_token = None
+
+        try:
+            while True:
+                list_kwargs = {
+                    "Bucket": self.bucket_name,
+                    "Prefix": prefix,
+                    "MaxKeys": 1000,  # 한 번에 최대 1000개
+                }
+                if continuation_token:
+                    list_kwargs["ContinuationToken"] = continuation_token
+
+                resp = self.s3_client.list_objects_v2(**list_kwargs)
+
+                objects = resp.get("Contents", [])
+                if not objects:
+                    # 더 이상 삭제할 객체가 없으면 종료
+                    break
+
+                # delete_objects는 한 번에 여러 개 삭제 가능
+                delete_params = {
+                    "Bucket": self.bucket_name,
+                    "Delete": {
+                        "Objects": [{"Key": obj["Key"]} for obj in objects],
+                        "Quiet": True,
+                    },
+                }
+                del_resp = self.s3_client.delete_objects(**delete_params)
+
+                deleted = del_resp.get("Deleted", [])
+                deleted_count += len(deleted)
+
+                logger.info(f"Deleted {len(deleted)} objects under prefix {prefix}")
+
+                # 페이지네이션 처리
+                if resp.get("IsTruncated"):
+                    continuation_token = resp.get("NextContinuationToken")
+                else:
+                    break
+
+            logger.info(f"Total deleted objects for {today.isoformat()} = {deleted_count}")
+            return deleted_count
+
+        except ClientError as e:
+            logger.error(f"S3 delete_files_in_date_folder error: {e}")
+            return deleted_count
