@@ -35,6 +35,12 @@ pipeline {
         }
 
         stage('Sync Project Dir') {
+            when {
+                expression {
+                    def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
+                    return branchName == 'release' || branchName == 'master'
+                }
+            }
             steps {
                 echo '🔄 Syncing code to EC2...'
                 script {
