@@ -64,7 +64,15 @@ ENDSSH
                 sh """
                     ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
                         cd ${PROJECT_DIR}
-                        docker-compose build backend-blue backend-green frontend
+                        
+                        # backend-blue와 backend-green은 같은 이미지이므로 한 번만 빌드
+                        echo "🔨 Building backend..."
+                        docker-compose build backend-blue
+                        
+                        echo "🔨 Building frontend..."
+                        docker-compose build frontend
+                        
+                        echo "✅ Build completed with cache optimization"
 ENDSSH
                 """
             }
@@ -123,17 +131,18 @@ ENDSSH
                         docker-compose rm -f backend-\$TARGET
                         docker-compose up -d backend-\$TARGET
                         
-                        # 헬스체크 대기
-                        sleep 30
+                        # 헬스체크 (초기 대기 10초로 단축, 재시도 간격 3초)
+                        echo "⏳ Waiting for backend to start..."
+                        sleep 10
                         
-                        # 헬스체크
+                        # 헬스체크 (최대 30초)
                         for i in {1..10}; do
-                            if curl -f http://localhost:808\${TARGET: -1}/health; then
-                                echo "✅ Health check passed"
+                            if curl -f http://localhost:808\${TARGET: -1}/health 2>/dev/null; then
+                                echo "✅ Health check passed after \$((10 + i*3)) seconds"
                                 break
                             fi
                             echo "⏳ Waiting for health check... (\$i/10)"
-                            sleep 5
+                            sleep 3
                         done
                         
                         # Nginx 전환
@@ -182,7 +191,13 @@ ENDSSH
                 echo '🧹 Cleaning up on EC2...'
                 sh """
                     ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
-                        docker system prune -f
+                        # dangling 이미지만 삭제 (빌드 캐시는 유지)
+                        docker image prune -f
+                        
+                        # 일주일 이상 된 이미지만 삭제
+                        docker image prune -a -f --filter "until=168h" || true
+                        
+                        echo "✅ Cleanup completed (cache preserved)"
 ENDSSH
                 """
             }
