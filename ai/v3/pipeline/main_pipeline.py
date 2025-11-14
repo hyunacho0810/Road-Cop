@@ -46,10 +46,11 @@ class RoadCopPipeline:
         # FPS
         self.fps = 15.0
         
-        # 1. YOLO 검출기
+        # 1. YOLO 검출기 (듀얼 모델)
         print("\n[1/8] YOLO 검출기 초기화...")
         self.yolo = YOLODetector(
-            model_path=self.config['yolo']['model_path'],
+            vehicle_model_path=self.config['yolo']['vehicle_model_path'],
+            crosswalk_model_path=self.config['yolo']['crosswalk_model_path'],
             device=self.config['yolo']['device'],
             conf_threshold=self.config['yolo']['conf_threshold']
         )
@@ -70,20 +71,8 @@ class RoadCopPipeline:
             confidence_threshold=self.config['lane']['confidence_threshold']
         )
         
-        # ⭐ NEW: U-Net lane_type 매핑 테이블
-        self.lane_type_map = {
-            'white_solid': '실선',
-            'white_dotted': '점선',
-            'yellow_solid': '실선',
-            'yellow_dotted': '점선'
-        }
-        
-        self.lane_color_map = {
-            'white_solid': '백색',
-            'white_dotted': '백색',
-            'yellow_solid': '황색',
-            'yellow_dotted': '황색'
-        }
+        # U-Net lane_type은 그대로 사용 (더 이상 한글 매핑 불필요)
+        # LaneInfo가 내부적으로 하위 호환성을 위한 line_type, line_color를 제공함
         
         # 4. 씬 분류기
         print("\n[4/8] 씬 분류기 초기화...")
@@ -195,18 +184,13 @@ class RoadCopPipeline:
             # 차선 검출 (U-Net Segmentation)
             lane_lines = self.lane_detector.detect(frame)
 
-            # ⭐ NEW: LaneInfo 객체로 변환 (lane_type 매핑 추가)
+            # LaneInfo 객체로 변환 (lane_type을 그대로 전달)
             lanes = []
             for i, lane_data in enumerate(lane_lines):
-                # U-Net lane_type → 한글 매핑
-                line_type = self.lane_type_map.get(lane_data['lane_type'], '실선')
-                line_color = self.lane_color_map.get(lane_data['lane_type'], '백색')
-                
                 lane = LaneInfo(
                     lane_id=i,
                     points=lane_data['points'],
-                    line_type=line_type,
-                    line_color=line_color
+                    lane_type=lane_data['lane_type']  # 'white_solid', 'yellow_dotted' 등
                 )
                 lanes.append(lane)
 
@@ -214,9 +198,10 @@ class RoadCopPipeline:
                 {
                     'lane_id': l.lane_id,
                     'points': l.points,
-                    'line_type': l.line_type,
-                    'line_color': l.line_color
-                } 
+                    'lane_type': l.lane_type,  # 'white_solid', 'yellow_dotted' 등
+                    'line_type': l.line_type,  # 하위 호환: '실선', '점선'
+                    'line_color': l.line_color  # 하위 호환: '백색', '황색'
+                }
                 for l in lanes
             ]
 

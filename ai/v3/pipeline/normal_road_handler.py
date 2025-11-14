@@ -23,19 +23,31 @@ class LaneInfo:
     def __init__(self,
                  lane_id: int,
                  points: List[Tuple[float, float]],
-                 line_type: str = "실선",
-                 line_color: str = "백색"):
+                 lane_type: str = "white_solid"):
         """
         Args:
             lane_id: 차선 ID
             points: 차선 좌표 [(x1,y1), (x2,y2), ...]
-            line_type: "실선" or "점선"
-            line_color: "백색" or "황색" (노란색)
+            lane_type: "white_solid" | "white_dotted" | "yellow_solid" | "yellow_dotted"
         """
         self.lane_id = lane_id
         self.points = points
-        self.line_type = line_type
-        self.line_color = line_color
+        self.lane_type = lane_type
+
+        # 하위 호환성을 위한 속성
+        if lane_type.startswith("white"):
+            self.line_color = "백색"
+        elif lane_type.startswith("yellow"):
+            self.line_color = "황색"
+        else:
+            self.line_color = "백색"
+
+        if "solid" in lane_type:
+            self.line_type = "실선"
+        elif "dotted" in lane_type:
+            self.line_type = "점선"
+        else:
+            self.line_type = "실선"
 
 
 class NormalRoadHandler:
@@ -135,7 +147,7 @@ class NormalRoadHandler:
 
                 # Type 1: 실선구간 차선변경 체크
                 crossed_lane = self._get_crossed_lane(prev_lane, lane_id, lanes)
-                if crossed_lane and crossed_lane.line_type == "실선":
+                if crossed_lane and "solid" in crossed_lane.lane_type:
                     # 실선 넘김!
                     violation = {
                         'track_id': track_id,
@@ -147,14 +159,14 @@ class NormalRoadHandler:
                             'from_lane': prev_lane,
                             'to_lane': lane_id,
                             'crossed_lane_id': crossed_lane.lane_id,
-                            'line_type': crossed_lane.line_type
+                            'lane_type': crossed_lane.lane_type
                         }
                     }
                     violations.append(violation)
 
                     print(f"🚨 실선구간 차선변경 위반!")
                     print(f"  - Track ID: {track_id}")
-                    print(f"  - Lane {prev_lane} → {lane_id} (실선 {crossed_lane.lane_id} 넘김)")
+                    print(f"  - Lane {prev_lane} → {lane_id} ({crossed_lane.lane_type} 넘김)")
 
                 # 동시 차로변경 이벤트 기록
                 self.lane_change_events.append({
@@ -302,9 +314,9 @@ class NormalRoadHandler:
             lanes: 전체 차선 리스트
 
         Returns:
-            center_lines: 노란색(황색) 차선 리스트
+            center_lines: 노란색(yellow_) 차선 리스트
         """
-        center_lines = [lane for lane in lanes if lane.line_color == "황색"]
+        center_lines = [lane for lane in lanes if lane.lane_type.startswith("yellow")]
         return center_lines
 
     def _check_center_line_violation(self,
