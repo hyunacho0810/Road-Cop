@@ -22,6 +22,8 @@ from app.schemas.dashboard import (
     ViolationSummary,
 )
 from app.models import CCTV, PoliceStation, ViolationEvent, ViolationType
+from app.utils.redis_utils import cache_station_snapshot, get_cached_station_snapshot, invalidate_station_snapshot, record_cache_hit, record_cache_miss
+
 
 router = APIRouter(prefix="/api/v1/dashboard", tags=["dashboard"])
 
@@ -133,7 +135,7 @@ def station_snapshot(
 
 
 @router.get(
-    "/",
+    "",
     status_code=200,
     response_model=DashboardResponse,
     responses={
@@ -150,8 +152,23 @@ def get_dashboard(
     - type_list: 전체 위반 타입 목록
     - status: 경찰서 전체 기준 오늘 통계 (total, by_type)
     """
+    print(f"\n{'=' * 50}")
+    print(f"[Dashboard] 요청 station_id: {me.id}")
 
-    # 1. 경찰서 존재 여부 확인
+    # 🔍 1. 캐시 확인
+    cached_data = get_cached_station_snapshot(me.id)
+    if cached_data:
+        record_cache_hit()  # 🔥 통계 기록
+        print(f"[Dashboard] ✅ 캐시에서 반환")
+        return {
+            "success": True,
+            "data": cached_data
+        }
+
+    record_cache_miss()  # 🔥 통계 기록
+    print(f"[Dashboard] 💨 캐시 미스 - DB 조회 시작")
+
+    # 2. 경찰서 존재 여부 확인
     station = db.get(PoliceStation, me.id)
     if not station:
         raise HTTPException(
@@ -159,7 +176,7 @@ def get_dashboard(
             detail="요청한 경찰서 코드 데이터를 찾을 수 없습니다.",
         )
 
-    # 2. CCTV 목록 조회
+    # 3. CCTV 목록 조회
     cctv_rows = (
         db.query(
             CCTV.id,
@@ -172,12 +189,13 @@ def get_dashboard(
         .all()
     )
     cctv_ids: List[int] = [r[0] for r in cctv_rows]
+    print(f"[Dashboard] CCTV 개수: {len(cctv_ids)}")
 
-    # 3. 오늘 기준 집계 스냅샷 (station 전체 + per cctv)
+    # 4. 오늘 기준 집계 스냅샷 (station 전체 + per cctv)
     snapshot = station_snapshot(db=db, cctv_ids=cctv_ids)
     per_cctv_map: Dict[int, Dict[str, Any]] = snapshot["per_cctv_map"]
 
-    # 4. CCTV 목록 + per_cctv 정보 합치기
+    # 5. CCTV 목록 + per_cctv 정보 합치기
     cctv_items_data = []
     for (cid, name, x, y, url) in cctv_rows:
         stats = per_cctv_map.get(cid, {"total": 0, "by_type": []})
@@ -195,7 +213,7 @@ def get_dashboard(
 
     cctv_list = [CctvItem(**row) for row in cctv_items_data]
 
-    # 5. 위반 타입 목록 조회
+    # 6. 위반 타입 목록 조회
     violation_types = db.query(ViolationType).all()
     type_items_data = [
         {
@@ -210,15 +228,28 @@ def get_dashboard(
     ]
     type_list = [TypeItem(**row) for row in type_items_data]
 
-    # 6. 전체 상태(status) 구성 (per_cctv는 포함하지 않고 요약만)
+    # 7. 전체 상태(status) 구성
     status = ViolationStatus(**snapshot["status"])
 
-    # 7. 최종 응답
+    # 8. 응답 데이터 구성
+    dashboard_data = DashboardData(
+        cctv_list=cctv_list,
+        type_list=type_list,
+        status=status,
+    )
+
+    # 🔥 9. 캐시 저장
+    cache_dict = {
+        "cctv_list": [item.model_dump() for item in cctv_list],
+        "type_list": [item.model_dump() for item in type_list],
+        "status": status.model_dump(),
+    }
+
+    print(f"[Dashboard] 🔥 캐시 저장 시작")
+    cache_station_snapshot(me.id, cache_dict)
+    print(f"{'=' * 50}\n")
+
     return DashboardResponse(
         success=True,
-        data=DashboardData(
-            cctv_list=cctv_list,
-            type_list=type_list,
-            status=status,
-        ),
+        data=dashboard_data,
     )

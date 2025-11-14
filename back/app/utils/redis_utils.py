@@ -1,8 +1,11 @@
+from typing import Optional
+
 import redis
 from fastapi import HTTPException, status
-from datetime import timedelta
+from datetime import datetime, timezone, timedelta
 import os
 from dotenv import load_dotenv
+import json
 
 load_dotenv()
 REDIS_HOST = os.getenv("REDIS_HOST")
@@ -10,6 +13,8 @@ REDIS_PORT = os.getenv("REDIS_PORT")
 REDIS_PASSWORD = os.getenv("REDIS_PASSWORD")
 REDIS_DB = os.getenv("REDIS_DB")
 TOKEN_BLACKLIST_PREFIX = os.getenv("TOKEN_BLACKLIST_PREFIX")
+DASHBOARD_SNAPSHOT_PREFIX = os.getenv("DASHBOARD_SNAPSHOT_PREFIX")
+DASHBOARD_SNAPSHOT_TTL = os.getenv("DASHBOARD_SNAPSHOT_TTL")
 
 # Redis 클라이언트 생성
 try:
@@ -79,3 +84,94 @@ def clear_all_blacklist():
         print(f"🗑️ {len(keys)}개 블랙리스트 토큰 삭제됨")
     except redis.RedisError as e:
         print(f"❌ Redis 에러: {e}")
+
+def cache_station_snapshot(station_id: int, snapshot_data: dict, ttl: int = DASHBOARD_SNAPSHOT_TTL):
+    """경찰서별 대시보드 스냅샷 캐싱"""
+    try:
+        key = f"{DASHBOARD_SNAPSHOT_PREFIX}{station_id}"
+        redis_client.setex(
+            key,
+            ttl,
+            json.dumps(snapshot_data, default=str)  # datetime 직렬화 대응
+        )
+        print(f"✅ 대시보드 캐시 저장: station_{station_id}")
+    except redis.RedisError as e:
+        print(f"❌ 캐시 저장 실패: {e}")
+
+def get_cached_station_snapshot(station_id: int) -> Optional[dict]:
+    """캐시된 스냅샷 조회"""
+    try:
+        key = f"{DASHBOARD_SNAPSHOT_PREFIX}{station_id}"
+        cached = redis_client.get(key)
+        if cached:
+            print(f"🎯 캐시 히트: station_{station_id}")
+            return json.loads(cached)
+        print(f"💨 캐시 미스: station_{station_id}")
+        return None
+    except redis.RedisError as e:
+        print(f"❌ 캐시 조회 실패: {e}")
+        return None
+
+def invalidate_station_snapshot(station_id: int):
+    """새 이벤트 발생 시 캐시 무효화"""
+    try:
+        key = f"{DASHBOARD_SNAPSHOT_PREFIX}{station_id}"
+        deleted = redis_client.delete(key)
+        if deleted:
+            print(f"🗑️ 캐시 무효화: station_{station_id}")
+    except redis.RedisError as e:
+        print(f"❌ 캐시 무효화 실패: {e}")
+
+def get_cache_ttl(station_id: int) -> int:
+    """캐시 남은 시간 확인 (디버깅용)"""
+    try:
+        key = f"{DASHBOARD_SNAPSHOT_PREFIX}{station_id}"
+        return redis_client.ttl(key)
+    except redis.RedisError:
+        return -1
+
+
+CACHE_STATS_KEY = "cache:stats:dashboard"
+
+
+def record_cache_hit():
+    """캐시 히트 기록"""
+    try:
+        redis_client.hincrby(CACHE_STATS_KEY, "hits", 1)
+    except redis.RedisError:
+        pass
+
+
+def record_cache_miss():
+    """캐시 미스 기록"""
+    try:
+        redis_client.hincrby(CACHE_STATS_KEY, "misses", 1)
+    except redis.RedisError:
+        pass
+
+
+def get_cache_stats() -> dict:
+    """캐시 통계 조회"""
+    try:
+        stats = redis_client.hgetall(CACHE_STATS_KEY)
+        hits = int(stats.get("hits", 0))
+        misses = int(stats.get("misses", 0))
+        total = hits + misses
+        hit_rate = (hits / total * 100) if total > 0 else 0
+
+        return {
+            "hits": hits,
+            "misses": misses,
+            "total_requests": total,
+            "hit_rate_percent": round(hit_rate, 2)
+        }
+    except redis.RedisError:
+        return {"error": "Redis connection failed"}
+
+
+def reset_cache_stats():
+    """통계 초기화"""
+    try:
+        redis_client.delete(CACHE_STATS_KEY)
+    except redis.RedisError:
+        pass
