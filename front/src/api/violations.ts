@@ -6,7 +6,7 @@ import { ViolationDetailRequestDTO, ViolationDetailResponseDTO, ViolationListReq
 export async function getViolations(request: ViolationListRequestDTO) {
   dev.log("getViolations request", request)
   const { cctvId, page, size } = request
-  const response = await client.get(`/violations/?cctvId=${cctvId}&page=${page}&size=${size}`)
+  const response = await client.get(`/violations?cctvId=${cctvId}&page=${page}&size=${size}`)
 
   dev.log("getViolations response", response)
   if (response.status !== 200) {
