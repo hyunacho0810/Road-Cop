@@ -11,15 +11,10 @@ import numpy as np
 ROOT = Path(r"D:\yolo_data")
 
 DATASETS = {
-    "crosswalk": {
-        "color": (0, 255, 0),   # 초록색
-        "name": "crosswalk",
-        "num_samples": 20,      # 뒤에서 20개 시각화
-    },
-    "stopline": {
+    "fisystopline": {
         "color": (255, 0, 0),   # 파란색
         "name": "stopline",
-        "num_samples": 20,
+        "num_samples": 100,
     },
 }
 
@@ -64,7 +59,7 @@ def visualize_dataset(ds_name, cfg):
     num_samples = min(cfg["num_samples"], len(img_paths))
 
     # 마지막 num_samples 개 선택
-    samples = img_paths[-num_samples:]
+    samples = random.sample(img_paths, num_samples)
 
     print(f"[INFO] {ds_name}: 뒤에서 {num_samples}장 시각화 (out: {out_dir})")
 
