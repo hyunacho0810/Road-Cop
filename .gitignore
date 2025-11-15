@@ -38,3 +38,4 @@ emb/data/logs/*
 # Outputs
 emb/data/outputs/*
 !emb/data/outputs/.gitkeep
+outputs/
