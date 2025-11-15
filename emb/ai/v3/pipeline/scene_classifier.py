@@ -6,7 +6,7 @@ from typing import List, Dict, Optional, Tuple
 from sklearn.cluster import KMeans
 import math
 
-from utils.geometry import compute_line_orientation, is_perpendicular
+from emb.ai.v3.utils.geometry import compute_line_orientation, is_perpendicular
 
 
 class SceneClassifier:

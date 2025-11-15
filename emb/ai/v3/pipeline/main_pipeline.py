@@ -46,10 +46,11 @@ class RoadCopPipeline:
         # FPS
         self.fps = 15.0
         
-        # 1. YOLO 검출기
+        # 1. YOLO 검출기 (듀얼 모델)
         print("\n[1/8] YOLO 검출기 초기화...")
         self.yolo = YOLODetector(
-            model_path=self.config['yolo']['model_path'],
+            vehicle_model_path=self.config['yolo']['vehicle_model_path'],
+            crosswalk_model_path=self.config['yolo']['crosswalk_model_path'],
             device=self.config['yolo']['device'],
             conf_threshold=self.config['yolo']['conf_threshold']
         )
@@ -70,20 +71,8 @@ class RoadCopPipeline:
             confidence_threshold=self.config['lane']['confidence_threshold']
         )
         
-        # ⭐ NEW: U-Net lane_type 매핑 테이블
-        self.lane_type_map = {
-            'white_solid': '실선',
-            'white_dotted': '점선',
-            'yellow_solid': '실선',
-            'yellow_dotted': '점선'
-        }
-        
-        self.lane_color_map = {
-            'white_solid': '백색',
-            'white_dotted': '백색',
-            'yellow_solid': '황색',
-            'yellow_dotted': '황색'
-        }
+        # U-Net lane_type은 그대로 사용 (더 이상 한글 매핑 불필요)
+        # LaneInfo가 내부적으로 하위 호환성을 위한 line_type, line_color를 제공함
         
         # 4. 씬 분류기
         print("\n[4/8] 씬 분류기 초기화...")
@@ -195,18 +184,13 @@ class RoadCopPipeline:
             # 차선 검출 (U-Net Segmentation)
             lane_lines = self.lane_detector.detect(frame)
 
-            # ⭐ NEW: LaneInfo 객체로 변환 (lane_type 매핑 추가)
+            # LaneInfo 객체로 변환 (lane_type을 그대로 전달)
             lanes = []
             for i, lane_data in enumerate(lane_lines):
-                # U-Net lane_type → 한글 매핑
-                line_type = self.lane_type_map.get(lane_data['lane_type'], '실선')
-                line_color = self.lane_color_map.get(lane_data['lane_type'], '백색')
-                
                 lane = LaneInfo(
                     lane_id=i,
                     points=lane_data['points'],
-                    line_type=line_type,
-                    line_color=line_color
+                    lane_type=lane_data['lane_type']  # 'white_solid', 'yellow_dotted' 등
                 )
                 lanes.append(lane)
 
@@ -214,9 +198,10 @@ class RoadCopPipeline:
                 {
                     'lane_id': l.lane_id,
                     'points': l.points,
-                    'line_type': l.line_type,
-                    'line_color': l.line_color
-                } 
+                    'lane_type': l.lane_type,  # 'white_solid', 'yellow_dotted' 등
+                    'line_type': l.line_type,  # 하위 호환: '실선', '점선'
+                    'line_color': l.line_color  # 하위 호환: '백색', '황색'
+                }
                 for l in lanes
             ]
 
@@ -254,6 +239,9 @@ class RoadCopPipeline:
                 # 미래 프레임 수집 시작
                 violation_id = self.future_collector.start_collection(self.frame_idx)
 
+                # 🔑 violation_id를 violation 정보에 추가 (integrated_service에서 사용)
+                viol['violation_id'] = violation_id
+
                 # 대기 중인 산출물 기록
                 self.pending_outputs[violation_id] = {
                     'violation': viol,
@@ -285,7 +273,11 @@ class RoadCopPipeline:
         self.future_collector.add_frame(frame, self.frame_idx)
 
         # 완료된 산출물 생성
-        self._generate_completed_outputs()
+        completed_outputs = self._generate_completed_outputs()
+
+        # 🔑 완성된 산출물 정보를 result에 추가
+        if completed_outputs:
+            result['completed_outputs'] = completed_outputs
 
         # 프레임 인덱스 증가
         self.frame_idx += 1
@@ -295,19 +287,20 @@ class RoadCopPipeline:
     def _generate_completed_outputs(self):
         """완료된 위반의 산출물 생성"""
         completed_ids = []
-        
+        completed_outputs = {}  # violation_id -> output_paths 매핑
+
         for violation_id, info in self.pending_outputs.items():
             if self.future_collector.is_complete(violation_id):
                 # 미래 프레임 가져오기
                 future_frames = self.future_collector.get_collection(violation_id)
-                
+
                 # 클립 생성 (앞 5초 + 뒤 5초)
                 violation_frame_idx = info['violation']['frame_idx']
                 clip_frames = self.frame_buffer.get_violation_clip(
                     violation_frame_idx,
                     future_frames
                 )
-                
+
                 # 산출물 생성 (위반 차량 ID 전달)
                 output_paths = self.output_generator.generate_all_outputs(
                     violation_event=info['violation'],
@@ -315,17 +308,27 @@ class RoadCopPipeline:
                     clip_frames=clip_frames,
                     violation_track_id=info['violation']['track_id']
                 )
-                
+
                 print(f"\n📦 산출물 생성 완료 (Violation ID: {violation_id})")
                 print(f"  - 이미지: {output_paths.get('violation_image')}")
                 print(f"  - 영상: {output_paths.get('video_clip')}")
                 print(f"  - JSON: {output_paths.get('json')}")
-                
+
+                # 🔑 생성된 파일 경로를 위반 정보에 저장
+                info['violation']['output_paths'] = output_paths
+
                 completed_ids.append(violation_id)
-        
+                completed_outputs[violation_id] = output_paths
+
         # 완료된 것 제거
         for vid in completed_ids:
             del self.pending_outputs[vid]
+
+            # 🔑 FutureFrameCollector의 completed_collections에서도 제거 (메모리 절약)
+            if hasattr(self.future_collector, 'completed_collections') and vid in self.future_collector.completed_collections:
+                del self.future_collector.completed_collections[vid]
+
+        return completed_outputs
     
     def process_images(self, image_dir: str) -> Dict:
         """이미지 시퀀스 처리 (test_data용)"""
