@@ -70,7 +70,7 @@ class YOLODetector:
         self.crosswalk_model.to(device)
 
         # 횡단보도/정지선 클래스 (커스텀 모델)
-        # 모델 구조: {0: 'car', 1: 'truck', 2: 'bus', 3: 'motorcycle', 4: 'crosswalk', 5: 'stopline'}
+        # 커스텀 모델 클래스 구조: {4: 'crosswalk', 5: 'stopline'}
         self.crosswalk_class_id = 4  # crosswalk
         self.stopline_class_id = 5   # stopline
 

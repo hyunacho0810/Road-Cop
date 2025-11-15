@@ -3,7 +3,7 @@
 # YOLO Detection (Crosswalk + Stopline + Vehicle)
 yolo:
   # 차량 검출 모델 (COCO 사전학습 모델)
-  vehicle_model_path: "checkpoints/car_detect/yolov8n.pt"
+  vehicle_model_path: "checkpoints/car_detect_best_car.pt"
   # 횡단보도/정지선 검출 모델
   crosswalk_model_path: "checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.pt"
   device: "cuda"  # Use CUDA for GPU acceleration on Jetson Orin Nano
