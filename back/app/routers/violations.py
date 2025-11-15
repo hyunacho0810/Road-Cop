@@ -103,7 +103,7 @@ async def create_violation_event(
 
     duplicate = db.query(ViolationEvent).filter(
         ViolationEvent.license_plate == request.license_plate,
-        ViolationEvent.type_fk == request.type_fk,
+        ViolationEvent.type_fk == violation_type.id,
         ViolationEvent.cctv_fk == request.cctv_id,
         ViolationEvent.detected_at >= time_threshold,
         ViolationEvent.detected_at <= detected_time
