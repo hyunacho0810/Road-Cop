@@ -1,21 +1,21 @@
-# Road-Cop Model Configuration (Optimized)
-# 최적 조합: YOLO PyTorch + Lane TensorRT
+# Road-Cop Model Configuration (Fully Optimized)
+# 최적 조합: YOLO TensorRT + Lane TensorRT
 
-# YOLO Detection (Crosswalk + Stopline) - PyTorch
+# YOLO Detection (Crosswalk + Stopline) - TensorRT
 yolo:
-  # 차량 검출 모델 (PyTorch - 가장 빠름)
-  vehicle_model_path: "emb/ai/v3/checkpoints/car_detect/yolov8n.pt"
-  # 횡단보도/정지선 검출 모델 (PyTorch)
-  crosswalk_model_path: "emb/ai/v3/checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.pt"
+  # 차량 검출 모델 (TensorRT)
+  vehicle_model_path: "emb/ai/v3/checkpoints/car_detect/yolov8n.engine"
+  # 횡단보도/정지선 검출 모델 (TensorRT)
+  crosswalk_model_path: "emb/ai/v3/checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.engine"
   device: "cuda"
   conf_threshold: 0.3
   iou_threshold: 0.5
-
+  model_type: "tensorrt"
 
 # Lane Detection (U-Net Segmentation) - TensorRT
 lane:
   model_path: "emb/ai/v3/checkpoints/line_detect/lane_seg_epoch40.trt"
-  model_type: "tensorrt"  # Use TensorRT engine
+  model_type: "tensorrt"
   device: "cuda"
   confidence_threshold: 0.5
 
@@ -33,24 +33,13 @@ scene:
 
 # Violation Detection
 violation:
-  # Confidence threshold for violation detection
   min_confidence: 0.8
-
-  # Type 3: Solid line violation
   lane_distance_threshold: 30.0
   straddle_time_threshold: 3.0
-
-  # Type 4: Lane change prohibition
   lane_change_window: 3.0
-
-  # Type 5: Simultaneous 2-lane change
   simultaneous_window: 4.0
-
-  # Type 7: Tailgating
   dwell_time_threshold: 5.0
   overlap_ratio_threshold: 0.3
-
-  # Visualization
   enable_visualization: true
   save_violation_frames: true
 
