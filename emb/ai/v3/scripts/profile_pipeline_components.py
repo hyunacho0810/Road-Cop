@@ -18,6 +18,7 @@ if str(PROJECT_ROOT) not in sys.path:
 
 from emb.ai.v3.models.yolo_detector import YOLODetector
 from emb.ai.v3.models.lane_detector import LaneDetector
+from emb.ai.v3.models.lane_detector_trt import LaneDetectorTRT
 
 
 def benchmark_model(model, detect_func, test_frames, num_warmup=10, num_test=100, model_name="Model"):
@@ -138,6 +139,26 @@ def profile_lane_detector():
     )
 
 
+def profile_lane_detector_trt():
+    """Lane Segmentation TensorRT 벤치마크"""
+    print("\n" + "#"*80)
+    print("# Lane Segmentation (U-Net TensorRT)")
+    print("#"*80)
+
+    lane = LaneDetectorTRT(
+        engine_path="emb/ai/v3/checkpoints/line_detect/lane_seg_epoch40.trt"
+    )
+
+    test_frames = [np.random.randint(0, 255, (1080, 1920, 3), dtype=np.uint8) for _ in range(110)]
+
+    return benchmark_model(
+        model=lane,
+        detect_func=lane.detect,
+        test_frames=test_frames,
+        model_name="Lane Segmentation (U-Net TensorRT)"
+    )
+
+
 if __name__ == "__main__":
     print("\n" + "="*80)
     print("파이프라인 컴포넌트 프로파일링")
@@ -160,12 +181,19 @@ if __name__ == "__main__":
     except Exception as e:
         print(f"❌ YOLO TensorRT 벤치마크 실패: {e}")
 
-    # 3. Lane Segmentation
+    # 3. Lane Segmentation (PyTorch)
     try:
         result = profile_lane_detector()
         results.append(result)
     except Exception as e:
-        print(f"❌ Lane Segmentation 벤치마크 실패: {e}")
+        print(f"❌ Lane Segmentation PyTorch 벤치마크 실패: {e}")
+
+    # 4. Lane Segmentation (TensorRT)
+    try:
+        result = profile_lane_detector_trt()
+        results.append(result)
+    except Exception as e:
+        print(f"❌ Lane Segmentation TensorRT 벤치마크 실패: {e}")
 
     # 최종 요약
     print("\n\n" + "="*80)

@@ -17,6 +17,7 @@ import yaml
 from tqdm import tqdm
 
 from emb.ai.v3.models import YOLODetector, LaneDetector, SimpleTracker
+from emb.ai.v3.models.lane_detector_trt import LaneDetectorTRT
 from emb.ai.v3.pipeline.scene_classifier import SceneClassifier
 from emb.ai.v3.pipeline.intersection_handler import IntersectionHandler
 from emb.ai.v3.pipeline.normal_road_handler import NormalRoadHandler, LaneInfo
@@ -65,11 +66,19 @@ class RoadCopPipeline:
         
         # 3. 차선 검출기 (U-Net Segmentation)
         print("\n[3/8] U-Net Segmentation 검출기 초기화...")
-        self.lane_detector = LaneDetector(
-            model_path=self.config['lane']['model_path'],
-            device=self.config['lane']['device'],
-            confidence_threshold=self.config['lane']['confidence_threshold']
-        )
+
+        # TensorRT 또는 PyTorch 선택
+        model_type = self.config['lane'].get('model_type', 'pytorch')
+        if model_type == 'tensorrt':
+            self.lane_detector = LaneDetectorTRT(
+                engine_path=self.config['lane']['model_path']
+            )
+        else:
+            self.lane_detector = LaneDetector(
+                model_path=self.config['lane']['model_path'],
+                device=self.config['lane']['device'],
+                confidence_threshold=self.config['lane']['confidence_threshold']
+            )
         
         # U-Net lane_type은 그대로 사용 (더 이상 한글 매핑 불필요)
         # LaneInfo가 내부적으로 하위 호환성을 위한 line_type, line_color를 제공함
