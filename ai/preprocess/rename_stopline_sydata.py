@@ -10,10 +10,10 @@ START_INDEX = 475   # stopline_000474 다음 번호
 # ---------------------------
 # 경로 설정
 # ---------------------------
-BASE = Path(r"D:\yolo_data\stopline")
+BASE = Path(r"D:\yolo_data\fisystopline")
 
-SRC_IMG = BASE / "syimages"
-SRC_LBL = BASE / "sylabels"
+SRC_IMG = BASE / "images"
+SRC_LBL = BASE / "labels"
 
 DST_IMG = BASE / "images"
 DST_LBL = BASE / "labels"
