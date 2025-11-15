@@ -302,16 +302,16 @@ class Visualizer:
         # 교차로 영역 표시
         if intersection_zone is not None:
             x1, y1, x2, y2 = [int(v) for v in intersection_zone]
-            
-            # 반투명 오버레이
+
+            # 반투명 오버레이 (연한 빨간색)
             overlay = vis.copy()
-            cv2.rectangle(overlay, (x1, y1), (x2, y2), (0, 255, 255), -1)
-            cv2.addWeighted(overlay, 0.2, vis, 0.8, 0, vis)
-            
-            # 테두리
-            cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 255, 255), 2)
+            cv2.rectangle(overlay, (x1, y1), (x2, y2), (128, 128, 255), -1)  # 연한 빨간색 (BGR)
+            cv2.addWeighted(overlay, 0.35, vis, 0.65, 0, vis)
+
+            # 테두리 (빨간색)
+            cv2.rectangle(vis, (x1, y1), (x2, y2), (0, 0, 255), 2)
             cv2.putText(vis, "Intersection Zone", (x1, y1 - 5),
-                       self.font, 0.6, (0, 255, 255), 2)
+                       self.font, 0.6, (0, 0, 255), 2)
         
         return vis
     
