@@ -11,7 +11,13 @@ Road-Cop v3 통합 서비스 실행 스크립트
 """
 
 import sys
+import os
 from pathlib import Path
+from dotenv import load_dotenv
+
+# 🔑 emb/.env 파일 로드
+env_path = Path(__file__).resolve().parent.parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
 
 # ---------------------------------------------------------------------
 # PYTHONPATH에 "emb" 루트 추가
@@ -37,6 +43,11 @@ def main():
     v3_dir = Path(__file__).resolve().parent
     config_path = v3_dir / "config" / "model_config.yaml"
 
+    # 🔑 환경변수에서 CCTV ID 읽기
+    cctv_id = int(os.getenv("CCTV_ID", "0"))
+    if cctv_id == 0:
+        print("⚠️ WARNING: CCTV_ID가 설정되지 않았습니다. .env 파일을 확인하세요.")
+
     camera_configs = [
         # CSI 카메라
         CameraConfig(
@@ -44,6 +55,7 @@ def main():
             camera_type="csi",
             source="0",
             site_id="site_001",
+            cctv_id=cctv_id,
             enabled=False,
         ),
 
@@ -53,6 +65,7 @@ def main():
             camera_type="hls",
             source="https://utis.changwon.go.kr/live/video7.stream/playlist.m3u8",
             site_id="jinju_001",
+            cctv_id=cctv_id,
             enabled=True,
         ),
 
@@ -62,6 +75,7 @@ def main():
             camera_type="mp4",
             source="/home/roadcop/workspace/S13P31A302/emb/tests/fixtures/test4.mp4",  # emb 기준 상대 경로
             site_id="video_test",
+            cctv_id=cctv_id,
             enabled=False,
         ),
     ]
@@ -69,8 +83,8 @@ def main():
     service = RoadCopIntegratedService(
         camera_configs=camera_configs,
         config_path=str(config_path),
-        enable_mqtt=False,
-        enable_s3_upload=False,
+        enable_mqtt=True,
+        enable_s3_upload=True,
     )
 
     try:

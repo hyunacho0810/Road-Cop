@@ -8,9 +8,9 @@
 """
 import numpy as np
 from typing import List, Dict, Optional
-from models.tracker import Track
-from pipeline.violation_types import ViolationType
-from utils.geometry import compute_overlap_ratio, compute_bbox_bottom_center
+from emb.ai.v3.models.tracker import Track
+from emb.ai.v3.pipeline.violation_types import ViolationType
+from emb.ai.v3.utils.geometry import compute_overlap_ratio, compute_bbox_bottom_center
 
 
 class IntersectionHandler:

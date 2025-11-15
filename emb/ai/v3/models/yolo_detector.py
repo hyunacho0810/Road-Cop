@@ -26,8 +26,8 @@ class YOLODetector:
                  iou_threshold: float = 0.5):
         """
         Args:
-            vehicle_model_path: 차량 검출 YOLO 모델 경로 (.pt)
-            crosswalk_model_path: 횡단보도/정지선 검출 YOLO 모델 경로 (.pt)
+            vehicle_model_path: 차량 검출 YOLO 모델 경로 (.pt, .onnx)
+            crosswalk_model_path: 횡단보도/정지선 검출 YOLO 모델 경로 (.pt, .onnx)
             device: 'cuda' or 'cpu'
             conf_threshold: 신뢰도 임계값
             iou_threshold: NMS IoU 임계값
@@ -43,9 +43,19 @@ class YOLODetector:
         if not vehicle_model_path.exists():
             raise FileNotFoundError(f"차량 모델 파일을 찾을 수 없습니다: {vehicle_model_path}")
 
-        print(f"🚗 차량 검출 YOLO 모델 로드 중: {vehicle_model_path}")
-        self.vehicle_model = YOLO(str(vehicle_model_path))
-        self.vehicle_model.to(device)
+        if vehicle_model_path.suffix == '.onnx':
+            model_type = "ONNX"
+        elif vehicle_model_path.suffix == '.engine':
+            model_type = "TensorRT"
+        else:
+            model_type = "PyTorch"
+
+        print(f"🚗 차량 검출 YOLO 모델 로드 중 ({model_type}): {vehicle_model_path}")
+        self.vehicle_model = YOLO(str(vehicle_model_path), task='detect')
+
+        # Only call .to(device) for PyTorch models
+        if model_type == "PyTorch":
+            self.vehicle_model.to(device)
 
         # COCO 데이터셋 차량 클래스 (class_id: name)
         self.vehicle_class_ids = {
@@ -65,9 +75,19 @@ class YOLODetector:
         if not crosswalk_model_path.exists():
             raise FileNotFoundError(f"횡단보도 모델 파일을 찾을 수 없습니다: {crosswalk_model_path}")
 
-        print(f"🚶 횡단보도/정지선 검출 YOLO 모델 로드 중: {crosswalk_model_path}")
-        self.crosswalk_model = YOLO(str(crosswalk_model_path))
-        self.crosswalk_model.to(device)
+        if crosswalk_model_path.suffix == '.onnx':
+            model_type = "ONNX"
+        elif crosswalk_model_path.suffix == '.engine':
+            model_type = "TensorRT"
+        else:
+            model_type = "PyTorch"
+
+        print(f"🚶 횡단보도/정지선 검출 YOLO 모델 로드 중 ({model_type}): {crosswalk_model_path}")
+        self.crosswalk_model = YOLO(str(crosswalk_model_path), task='detect')
+
+        # Only call .to(device) for PyTorch models
+        if model_type == "PyTorch":
+            self.crosswalk_model.to(device)
 
         # 횡단보도/정지선 클래스 (커스텀 모델)
         # 모델 구조: {0: 'car', 1: 'truck', 2: 'bus', 3: 'motorcycle', 4: 'crosswalk', 5: 'stopline'}

@@ -9,9 +9,9 @@ Type 5: 중앙선 침범 (노란색 이중선 침범, 차량의 1/3 이상)
 Type 6: 정지선 침범 (정지선 overlap 10% 이상, 중복 위반 가능)
 """
 from typing import List, Dict, Optional, Tuple
-from models.tracker import Track
-from pipeline.violation_types import ViolationType
-from utils.geometry import (
+from emb.ai.v3.models.tracker import Track
+from emb.ai.v3.pipeline.violation_types import ViolationType
+from emb.ai.v3.utils.geometry import (
     compute_bbox_bottom_center,
     point_to_line_distance,
     bbox_overlap_ratio

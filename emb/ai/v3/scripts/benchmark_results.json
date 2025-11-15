@@ -1,0 +1,80 @@
+[
+  {
+    "model_name": "YOLO Vehicle Detection",
+    "results": [
+      {
+        "model_name": "YOLO Vehicle Detection",
+        "backend": "pytorch",
+        "model_path": "/home/roadcop/workspace/S13P31A302/emb/ai/v3/checkpoints/car_detect/yolov8n.pt",
+        "total_frames": 100,
+        "total_time": 2.20757794380188,
+        "warmup_time": 5.073732852935791,
+        "avg_latency": 22.0757794380188,
+        "median_latency": 20.392179489135742,
+        "p95_latency": 26.769840717315674,
+        "p99_latency": 31.487081050872888,
+        "fps": 45.298513821795346,
+        "gpu_memory_mb": 193.00830078125,
+        "input_shape": [
+          1,
+          3,
+          640,
+          640
+        ],
+        "timestamp": "2025-11-15 20:11:44"
+      }
+    ]
+  },
+  {
+    "model_name": "YOLO Crosswalk Detection",
+    "results": [
+      {
+        "model_name": "YOLO Crosswalk Detection",
+        "backend": "pytorch",
+        "model_path": "/home/roadcop/workspace/S13P31A302/emb/ai/v3/checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.pt",
+        "total_frames": 100,
+        "total_time": 2.0644094944000244,
+        "warmup_time": 0.3347458839416504,
+        "avg_latency": 20.644094944000244,
+        "median_latency": 20.022273063659668,
+        "p95_latency": 22.704029083251953,
+        "p99_latency": 25.452075004577647,
+        "fps": 48.44000198180779,
+        "gpu_memory_mb": 204.4052734375,
+        "input_shape": [
+          1,
+          3,
+          640,
+          640
+        ],
+        "timestamp": "2025-11-15 20:11:46"
+      }
+    ]
+  },
+  {
+    "model_name": "Lane Segmentation",
+    "results": [
+      {
+        "model_name": "Lane Segmentation",
+        "backend": "pytorch",
+        "model_path": "/home/roadcop/workspace/S13P31A302/emb/ai/v3/checkpoints/line_detect/lane_seg_epoch40.pt",
+        "total_frames": 100,
+        "total_time": 20.646382808685303,
+        "warmup_time": 3.269536256790161,
+        "avg_latency": 206.46382808685303,
+        "median_latency": 206.11023902893066,
+        "p95_latency": 210.72310209274292,
+        "p99_latency": 211.57758712768555,
+        "fps": 4.843463425367326,
+        "gpu_memory_mb": 915.72900390625,
+        "input_shape": [
+          1,
+          3,
+          360,
+          640
+        ],
+        "timestamp": "2025-11-15 20:12:16"
+      }
+    ]
+  }
+]

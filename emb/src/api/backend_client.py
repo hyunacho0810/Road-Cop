@@ -10,7 +10,9 @@ from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+# 🔑 emb/.env 파일 명시적으로 로드
+env_path = Path(__file__).parent.parent.parent / ".env"
+load_dotenv(dotenv_path=env_path)
 
 
 class BackendClient:
@@ -32,17 +34,30 @@ class BackendClient:
             timeout: 요청 타임아웃 (초)
             max_retries: 최대 재시도 횟수
         """
-        self.api_url = api_url or os.getenv("BACKEND_API_URL", "http://localhost:8000/api")
+        # 🔑 API URL 처리
+        self.api_url = api_url or os.getenv("BACKEND_API_URL", "http://localhost:8000")
+
         self.device_token = device_token or os.getenv("EDGE_DEVICE_TOKEN")
-        self.device_id = device_id or os.getenv("DEVICE_ID", "device_001")
+        self.device_id = device_id or os.getenv("CCTV_ID") or os.getenv("DEVICE_ID", "device_001")
         self.timeout = timeout
         self.max_retries = max_retries
+
+        # 토큰 체크 - 없으면 경고
+        if not self.device_token:
+            print("⚠️ WARNING: EDGE_DEVICE_TOKEN이 설정되지 않았습니다!")
+            print("   환경변수나 파라미터로 토큰을 제공하세요.")
+            # raise ValueError("EDGE_DEVICE_TOKEN is required")  # 또는 에러 발생
 
         # 세션 생성 (연결 재사용)
         self.session = requests.Session()
         if self.device_token:
             self.session.headers.update({"X-Device-Token": self.device_token})
         self.session.headers.update({"Content-Type": "application/json"})
+
+        print(f"🌐 BackendClient 초기화:")
+        print(f"  - API URL: {self.api_url}")
+        print(f"  - Device Token: {'✅ 설정됨' if self.device_token else '❌ 없음'}")
+        print(f"  - Device ID: {self.device_id}")
 
     def create_violation(
         self,
@@ -91,7 +106,7 @@ class BackendClient:
         Raises:
             requests.RequestException: API 요청 실패 시
         """
-        endpoint = f"{self.api_url}/device/{self.device_id}/violation/create"
+        endpoint = f"{self.api_url}/violations/"
 
         # 파일 크기 계산
         def get_file_size(path: Optional[str]) -> Optional[int]:
@@ -103,25 +118,20 @@ class BackendClient:
         payload = {
             "cctvId": cctv_id,
             "violationTypeCode": violation_type_code,
+            "licensePlate": license_plate or "미인식",  # 🔑 필수 필드 (번호판 인식 실패 시 "미인식")
             "detectedAt": detected_at
         }
 
-        # 번호판 (선택적)
-        if license_plate:
-            payload["licensePlate"] = license_plate
-
-        # 파일 크기 추가 (명세서 필수/선택 필드)
+        # 🔑 파일 크기 추가 (백엔드 필수 필드)
         video_size = get_file_size(file_paths.get('video'))
-        if video_size:
-            payload["videoSize"] = video_size
+        payload["videoSize"] = video_size if video_size else 0  # 필수
 
         scene_size = get_file_size(file_paths.get('sceneImage'))
         if scene_size:
             payload["sceneImageSize"] = scene_size
 
         plate_size = get_file_size(file_paths.get('licensePlateImage'))
-        if plate_size:
-            payload["licensePlateImageSize"] = plate_size
+        payload["plateImageSize"] = plate_size if plate_size else 0  # 🔑 필수, 키 이름 수정
 
         car_size = get_file_size(file_paths.get('carImage'))
         if car_size:
@@ -130,6 +140,11 @@ class BackendClient:
         # 메타데이터 (선택적)
         if metadata:
             payload["metadata"] = metadata
+
+        # 🔍 디버그: 요청 본문 출력
+        print(f"\n🔍 [DEBUG] 백엔드 API 요청 본문:")
+        import json
+        print(json.dumps(payload, indent=2, ensure_ascii=False))
 
         # 재시도 로직
         last_exception = None
@@ -162,11 +177,15 @@ class BackendClient:
             except requests.exceptions.HTTPError as e:
                 last_exception = f"HTTP 오류: {e.response.status_code}"
                 print(f"⚠️  시도 {attempt}/{self.max_retries}: {last_exception}")
-                if e.response.status_code == 422:
-                    print(f"   상세: {e.response.json()}")
-                # 4xx 오류는 재시도하지 않음
+
+                # 🔍 4xx 에러 상세 출력
                 if 400 <= e.response.status_code < 500:
-                    raise
+                    try:
+                        error_detail = e.response.json()
+                        print(f"   상세: {error_detail}")
+                    except:
+                        print(f"   응답: {e.response.text}")
+                    raise  # 4xx 오류는 재시도하지 않음
 
             except Exception as e:
                 last_exception = f"알 수 없는 오류: {e}"
@@ -204,7 +223,7 @@ if __name__ == "__main__":
 
     # 테스트용 클라이언트 생성
     client = BackendClient(
-        api_url="http://localhost:8000/api",  # 테스트 서버
+        api_url=f"{BACKEND_API_URL}/api/v1",  # 테스트 서버
         timeout=5
     )
 

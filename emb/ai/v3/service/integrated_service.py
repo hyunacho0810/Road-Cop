@@ -43,10 +43,11 @@ from emb.ai.v3.pipeline.main_pipeline import RoadCopPipeline
 # --------------------------------------------------------------------
 @dataclass
 class CameraConfig:
-    camera_id: str
+    camera_id: str         # 문자열 카메라 식별자 (예: "hls_test", "camera_1")
     camera_type: str       # csi / hls
     source: str
     site_id: str
+    cctv_id: int = None    # 백엔드 API용 정수형 CCTV ID (예: 12889)
     enabled: bool = True
 
 
@@ -97,6 +98,9 @@ class CameraProcessor:
 
         # 🔑 산출물 경로 공유 딕셔너리 (violation_id -> output_paths)
         self.completed_outputs = {}  # Thread-safe: Inference가 쓰고, Uploader가 읽음
+
+        # 🔑 업로드 중복 방지 (violation_id 추적)
+        self.uploaded_violation_ids = set()  # 이미 업로드 큐에 넣은 violation_id 추적
 
         self.stats = {
             "total_frames": 0,
@@ -417,13 +421,19 @@ class CameraProcessor:
                     output_paths = self._generate_realtime_outputs(v, frame, result)
                     v['output_paths'] = output_paths
 
+                # 🔑 중복 업로드 방지: violation_id 체크
+                violation_id = v.get('violation_id')
+                if violation_id in self.uploaded_violation_ids:
+                    print(f"[{self.config.camera_id}] ⚠️  중복 업로드 방지: violation_id={violation_id} 이미 큐에 존재")
+                    continue
+
                 # 업로드 큐에 넣기 (Thread 3에서 처리)
-                # 🔑 violation_id를 함께 전달 (Pipeline에서 부여한 고유 ID)
+                self.uploaded_violation_ids.add(violation_id)
                 self.upload_queue.put({
                     'violation': v,
                     'frame': frame.copy(),  # 프레임 복사
                     'result': result,
-                    'violation_id': v.get('violation_id')  # Pipeline의 violation_id
+                    'violation_id': violation_id
                 })
 
         print(f"[{self.config.camera_id}] Inference 스레드 종료")
@@ -555,41 +565,76 @@ class CameraProcessor:
 
             # S3 업로드 + MQTT 발행
             try:
-                self._handle_violation_upload(v, frame)
+                self._handle_violation_upload(v, frame, violation_id)
             except Exception as e:
                 print(f"[{self.config.camera_id}] ❌ 업로드 실패: {e}")
                 self.stats["uploads_failed"] += 1
+                # 🔑 실패 시에도 중복 방지 set에서 제거
+                if violation_id is not None and violation_id in self.uploaded_violation_ids:
+                    self.uploaded_violation_ids.discard(violation_id)
             finally:
                 self.upload_queue.task_done()
 
         print(f"[{self.config.camera_id}] Uploader 스레드 종료")
 
     # ------------------------------------------------------------
-    def _handle_violation_upload(self, v: Dict, frame):
+    def _handle_violation_upload(self, v: Dict, frame, violation_id: int = None):
         """업로드 처리 (기존 _handle_violation 로직)"""
         try:
             # MQTT 위반 감지 알림
             if self.mqtt_client:
-                self.mqtt_client.publish_violation_detected(
-                    site_id=self.config.site_id,
-                    camera_id=self.config.camera_id,
-                    violation_type=str(v["violation_type"]),
-                    track_id=v["track_id"],
-                    confidence=v["confidence"],
-                )
+                self.mqtt_client.publish_detected({
+                    "site_id": self.config.site_id,
+                    "camera_id": self.config.camera_id,
+                    "violation_type": str(v["violation_type"]),
+                    "track_id": v["track_id"],
+                    "confidence": v["confidence"],
+                })
 
             # S3 업로드
             if self.enable_s3_upload:
-                self._upload_to_s3(v)
+                self._upload_to_s3(v, violation_id)
 
         except Exception as e:
             print(f"[{self.config.camera_id}] ERROR handle violation upload: {e}")
             raise
 
     # ------------------------------------------------------------
-    def _upload_to_s3(self, v: Dict):
+    def _map_violation_type_to_code(self, violation_type: int) -> str:
+        """
+        위반 타입 번호를 백엔드 API 코드로 변환
+
+        백엔드 매핑:
+        1: "실선구간 차선변경"   -> SOLID_LINE_CHANGE
+        2: "동시 차로변경"       -> SIMULTANEOUS_LANE_CHANGE
+        3: "차선 물기"          -> LANE_CROSSING
+        4: "2개 차로 연속 변경"  -> DOUBLE_LANE_CHANGE
+        5: "중앙선 침범"        -> CENTER_LINE
+        6: "정지선 침범"        -> STOP_LINE
+        7: "꼬리물기"           -> TAILGATING
+        """
+        mapping = {
+            1: "SOLID_LINE_CHANGE",
+            2: "SIMULTANEOUS_LANE_CHANGE",
+            3: "LANE_CROSSING",
+            4: "DOUBLE_LANE_CHANGE",
+            5: "CENTER_LINE",
+            6: "STOP_LINE",
+            7: "TAILGATING",
+        }
+        return mapping.get(int(violation_type), "SOLID_LINE_CHANGE")  # 기본값
+
+    # ------------------------------------------------------------
+    def _upload_to_s3(self, v: Dict, violation_id: int = None):
+        """S3 업로드 처리
+
+        Args:
+            v: 위반 정보 딕셔너리
+            violation_id: 위반 고유 ID (중복 방지용)
+        """
         try:
-            first_idx = v.get("first_frame_idx", v.get("frame_idx", 0))
+            from datetime import datetime, timezone
+
             license_plate = v.get("metadata", {}).get("license_plate")
 
             # 🔑 Pipeline이 생성한 산출물 경로 확인
@@ -605,61 +650,112 @@ class CameraProcessor:
                 self.stats["uploads_failed"] += 1
                 return
 
-            response = self.backend_client.create_violation(
-                cctv_id=self.config.camera_id,
-                violation_type_code=str(v["violation_type"]),
-                detected_at=first_idx,
-                license_plate=license_plate,
-            )
-
-            if not response or "uploads" not in response:
-                self.stats["uploads_failed"] += 1
-                return
-
-            uploads = response["uploads"]
-            upload_results = {}
-
             # 🔑 Pipeline의 output_paths를 백엔드 요구사항에 매핑
-            file_mapping = {
+            file_paths = {
                 "video": output_paths.get("video_clip"),
                 "sceneImage": output_paths.get("violation_image"),
                 "licensePlateImage": output_paths.get("plate_crop"),
                 "carImage": output_paths.get("vehicle_crop"),
             }
 
-            for ft, info in uploads.items():
-                file_path = file_mapping.get(ft)
+            # 🔑 위반 타입 코드 변환
+            violation_type_code = self._map_violation_type_to_code(v["violation_type"])
 
-                if file_path and Path(file_path).exists():
-                    ok = self.s3_uploader.upload_file(
-                        file_path=str(file_path),
-                        presigned_url=info["url"],
-                        file_type=ft,
-                    )
-                    upload_results[ft] = ok
-                    if ok:
-                        self.stats["uploads_success"] += 1
-                        print(f"[{self.config.camera_id}] ✅ {ft} 업로드 성공: {Path(file_path).name}")
-                    else:
-                        self.stats["uploads_failed"] += 1
-                        print(f"[{self.config.camera_id}] ❌ {ft} 업로드 실패: {Path(file_path).name}")
-                else:
-                    print(f"[{self.config.camera_id}] ⚠️  {ft} 파일 없음: {file_path}")
-                    self.stats["uploads_failed"] += 1
+            # 🔑 탐지 시각 (ISO 8601 형식 - 백엔드 요구사항: "2025-11-14T10:30:00Z")
+            detected_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-            if self.mqtt_client:
-                self.mqtt_client.publish_violation_uploaded(
-                    site_id=self.config.site_id,
-                    camera_id=self.config.camera_id,
-                    event_id=response.get("eventId"),
-                    upload_results=upload_results,
+            # 🔍 디버그 로그: 백엔드 요청 정보
+            print(f"\n[{self.config.camera_id}] 🌐 백엔드 API 요청 시작")
+            print(f"  - 엔드포인트: {self.backend_client.api_url}/violations")
+            print(f"  - CCTV ID: {self.config.cctv_id} (Camera: {self.config.camera_id})")
+            print(f"  - 위반 타입: {violation_type_code} (Type {v['violation_type']})")
+            print(f"  - 번호판: {license_plate or 'N/A'}")
+            print(f"  - 탐지 시각: {detected_at}")
+            print(f"  - 파일 경로:")
+            for ft, fp in file_paths.items():
+                if fp:
+                    exists = "✅" if Path(fp).exists() else "❌"
+                    size = Path(fp).stat().st_size if Path(fp).exists() else 0
+                    print(f"    {exists} {ft}: {Path(fp).name} ({size:,} bytes)")
+
+            # 백엔드 API 호출: 위반 이벤트 생성 + Presigned URL 받기
+            response = self.backend_client.create_violation(
+                cctv_id=self.config.cctv_id,
+                violation_type_code=violation_type_code,
+                license_plate=license_plate,
+                detected_at=detected_at,
+                file_paths=file_paths,
+                metadata={
+                    "track_id": v["track_id"],
+                    "confidence": v["confidence"],
+                    "frame_idx": v.get("frame_idx", 0),
+                }
+            )
+
+            if not response or "uploads" not in response:
+                print(f"[{self.config.camera_id}] ❌ 백엔드 응답 오류")
+                self.stats["uploads_failed"] += 1
+                return
+
+            event_id = response.get("eventId")
+            uploads = response["uploads"]
+            upload_results = {}
+
+            print(f"[{self.config.camera_id}] 📤 S3 업로드 시작 (Event ID: {event_id})")
+
+            # 🔑 각 파일 타입별 업로드
+            for file_type, upload_info in uploads.items():
+                file_path = file_paths.get(file_type)
+
+                if not file_path or not Path(file_path).exists():
+                    print(f"[{self.config.camera_id}] ⚠️  {file_type} 파일 없음: {file_path}")
+                    upload_results[file_type] = False
+                    continue
+
+                # 🔑 Presigned URL 추출 (응답 키: "uploadUrl")
+                presigned_url = upload_info.get("uploadUrl")
+                if not presigned_url:
+                    print(f"[{self.config.camera_id}] ⚠️  {file_type} Presigned URL 없음")
+                    upload_results[file_type] = False
+                    continue
+
+                # S3 업로드
+                result = self.s3_uploader.upload_file(
+                    file_path=str(file_path),
+                    presigned_url=presigned_url,
                 )
+                ok = result.get('success', False)
+                upload_results[file_type] = ok
+
+                if ok:
+                    self.stats["uploads_success"] += 1
+                    print(f"[{self.config.camera_id}] ✅ {file_type} 업로드 성공: {Path(file_path).name}")
+                else:
+                    self.stats["uploads_failed"] += 1
+                    error_msg = result.get('error', 'Unknown error')
+                    print(f"[{self.config.camera_id}] ❌ {file_type} 업로드 실패: {Path(file_path).name} - {error_msg}")
+
+            # MQTT 업로드 완료 알림
+            if self.mqtt_client:
+                self.mqtt_client.publish_uploaded({
+                    "site_id": self.config.site_id,
+                    "camera_id": self.config.camera_id,
+                    "event_id": event_id,
+                    "upload_results": upload_results,
+                })
+
+            print(f"[{self.config.camera_id}] 🎉 업로드 완료 (성공: {sum(upload_results.values())}/{len(upload_results)})")
 
         except Exception as e:
             self.stats["uploads_failed"] += 1
-            print(f"[{self.config.camera_id}] ERROR uploading: {e}")
+            print(f"[{self.config.camera_id}] ❌ 업로드 오류: {e}")
             import traceback
             traceback.print_exc()
+
+        finally:
+            # 🔑 업로드 처리 완료 후 중복 방지 set에서 제거
+            if violation_id is not None and violation_id in self.uploaded_violation_ids:
+                self.uploaded_violation_ids.discard(violation_id)
 
     # ------------------------------------------------------------
     def _find_latest_outputs(self, v: Dict):
@@ -788,11 +884,16 @@ class RoadCopIntegratedService:
         # S3
         if self.enable_s3_upload:
             try:
+                print("🔧 BackendClient 초기화 중...")
                 self.backend_client = BackendClient()
+                print("🔧 S3Uploader 초기화 중...")
                 self.s3_uploader = S3Uploader()
                 print("✓ S3 업로드 초기화 완료")
-            except:
-                print("⚠️ S3 초기화 실패")
+            except Exception as e:
+                print(f"⚠️ S3 초기화 실패: {e}")
+                import traceback
+                traceback.print_exc()
+                self.backend_client = None
                 self.s3_uploader = None
 
         # 각 카메라 초기화
