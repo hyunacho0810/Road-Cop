@@ -60,8 +60,8 @@ violation:
 # Video Processing
 video:
   fps: 15.0
-  buffer_seconds: 1.0
-  future_seconds: 1.0
+  buffer_seconds: 2.0
+  future_seconds: 2.0
 
 # Output
 output:

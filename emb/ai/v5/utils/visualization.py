@@ -183,15 +183,6 @@ class Visualizer:
         """
         vis = frame.copy()
 
-        # 위반 타입 한글 매핑
-        violation_type_map = {
-            1: "차선 침범",
-            2: "신호 위반",
-            3: "중앙선 침범",
-            4: "역주행",
-            5: "횡단보도 침범"
-        }
-
         for viol in violations:
             bbox = viol['bbox']
             vtype = viol['violation_type']
@@ -201,23 +192,13 @@ class Visualizer:
             # 빨간 bbox
             cv2.rectangle(vis, (x1, y1), (x2, y2), self.colors['violation'], 3)
 
-            # 위반 타입 한글로 표시
+            # 위반 타입 영어로 표시 (type1, type2 등)
             vtype_int = int(vtype)
-            violation_name = violation_type_map.get(vtype_int, f"위반 {vtype_int}")
-            label = f"위반: {violation_name}"
+            label = f"type{vtype_int}"
 
-            # 배경 사각형 (대략적인 크기로 설정)
-            padding = 10
-            bg_height = 35
-            bg_width = len(label) * 15 + padding * 2
-
-            y_top = max(y1 - bg_height, 0)
-            cv2.rectangle(vis, (x1, y_top), (x1 + bg_width, y1),
-                         self.colors['violation'], -1)
-
-            # 한글 텍스트
-            vis = self._put_korean_text(vis, label, (x1 + padding, y_top + 5),
-                                        font_size=20, color=(255, 255, 255))
+            # 영어 텍스트
+            cv2.putText(vis, label, (x1, y1 - 5),
+                       self.font, self.font_scale, self.colors['violation'], self.thickness)
 
         return vis
     
