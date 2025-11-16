@@ -1,7 +1,7 @@
 """
 Road-Cop 메인 파이프라인 (U-Net Segmentation 버전)
 
-전체 흐름:
+전체 흐름!!!:
 [1] YOLO → 차량 + 횡단보도 + 정지선 검출
 [2] ByteTrack → 차량 추적
 [3] 씬 분류 → 교차로 vs 일반도로
