@@ -42,12 +42,15 @@ class S3Service:
             # 환경변수 없으면 기본 자격증명 사용 (EC2 IAM Role 등)
             self.s3_client = boto3.client('s3', region_name=self.region)
         else:
-            self.s3_client = boto3.client(
-                's3',
-                aws_access_key_id=self.aws_access_key_id,
-                aws_secret_access_key=self.aws_secret_access_key,
-                region_name=self.region
-            )
+            if os.getenv('ENV') == 'production':
+                self.s3_client = boto3.client('s3', region_name=self.region)
+            else:
+                self.s3_client = boto3.client(
+                    's3',
+                    aws_access_key_id=self.aws_access_key_id,
+                    aws_secret_access_key=self.aws_secret_access_key,
+                    region_name=self.region
+                )
 
         logger.info(f"S3 Service initialized. Bucket: {self.bucket_name}, Region: {self.region}")
 

@@ -13,7 +13,7 @@ from sqlalchemy import func, select
 from app.utils.auth_utils import CurrentStation, get_current_station, generate_qr_token
 from app.utils.ws_manager import ws_manager
 from app.utils.timebox import today_range
-
+from app.utils.redis_utils import invalidate_station_snapshot
 
 from app.database import get_db
 from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
@@ -103,6 +103,7 @@ async def create_violation_event(
 
     duplicate = db.query(ViolationEvent).filter(
         ViolationEvent.license_plate == request.license_plate,
+        ViolationEvent.type_fk == violation_type.id,
         ViolationEvent.cctv_fk == request.cctv_id,
         ViolationEvent.detected_at >= time_threshold,
         ViolationEvent.detected_at <= detected_time
@@ -262,6 +263,11 @@ async def create_violation_event(
                 "todayByType": updated_by_type,
                 "updatedCctv": cctv_item,
     }
+
+    # 🔥 캐시 무효화 (중요!)
+    invalidate_station_snapshot(cctv.station_fk)
+
+    # Socket.IO 브로드캐스트
     await ws_manager.broadcast_event(
         station_id=cctv.station_fk,
         payload=payload,
