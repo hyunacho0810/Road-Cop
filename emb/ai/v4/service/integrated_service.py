@@ -72,6 +72,7 @@ class CameraProcessor:
         target_enqueue_fps: Optional[float] = None,
         target_width: int = 960,
         target_height: int = 540,
+        enable_display: bool = True,  # GUI 디스플레이 활성화 여부
     ):
         self.config = config
         self.pipeline = pipeline
@@ -79,6 +80,7 @@ class CameraProcessor:
         self.backend_client = backend_client
         self.s3_uploader = s3_uploader
         self.enable_s3_upload = enable_s3_upload
+        self.enable_display = enable_display
 
         self.frame_skip_n = frame_skip_n
         self.target_enqueue_fps = target_enqueue_fps
@@ -357,8 +359,8 @@ class CameraProcessor:
                     if hasattr(self.pipeline, "enable_visualization"):
                         print(f"   💡 enable_visualization 설정: {self.pipeline.enable_visualization}")
 
-            # 실제 모니터 출력 + 비용 측정 (DISPLAY 환경변수가 있을 때만)
-            if vis is not None and os.getenv('DISPLAY'):
+            # 실제 모니터 출력 + 비용 측정 (enable_display=True일 때만)
+            if self.enable_display and vis is not None and os.getenv('DISPLAY'):
                 t_visio = time.time()
                 try:
                     cv2.imshow(self.config.camera_id, vis)
@@ -429,12 +431,15 @@ class CameraProcessor:
 
                 # 🔑 중복 업로드 방지: violation_id 체크
                 violation_id = v.get('violation_id')
-                if violation_id in self.uploaded_violation_ids:
-                    print(f"[{self.config.camera_id}] ⚠️  중복 업로드 방지: violation_id={violation_id} 이미 큐에 존재")
-                    continue
-
+                if violation_id is None:
+                    print(f"[{self.config.camera_id}] ⚠️ violation_id가 None → 중복 방지 적용 안 함")
+                else:
+                    if violation_id in self.uploaded_violation_ids:
+                        print(f"[{self.config.camera_id}] ⚠️  중복 업로드 방지: violation_id={violation_id} 이미 큐에 존재")
+                        continue
+                    self.uploaded_violation_ids.add(violation_id)
+                    
                 # 업로드 큐에 넣기 (Thread 3에서 처리)
-                self.uploaded_violation_ids.add(violation_id)
                 self.upload_queue.put({
                     'violation': v,
                     'frame': frame.copy(),  # 프레임 복사
@@ -705,6 +710,8 @@ class CameraProcessor:
 
             event_id = response.get("eventId")
             uploads = response["uploads"]
+            if event_id:
+                self.uploaded_violation_ids.add(event_id)
             upload_results = {}
 
             print(f"[{self.config.camera_id}] 📤 S3 업로드 시작 (Event ID: {event_id})")
@@ -963,6 +970,10 @@ class RoadCopIntegratedService:
         """10초마다 통계 출력"""
         while not self.stop_flag.is_set():
             time.sleep(10)
+
+            # 종료 신호 체크 (sleep 후 바로)
+            if self.stop_flag.is_set():
+                break
 
             print("\n" + "=" * 70)
             print("📊 실시간 통계")

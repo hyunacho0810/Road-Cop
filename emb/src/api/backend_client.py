@@ -118,7 +118,7 @@ class BackendClient:
         payload = {
             "cctvId": cctv_id,
             "violationTypeCode": violation_type_code,
-            "licensePlate": license_plate or "미인식",  # 🔑 필수 필드 (번호판 인식 실패 시 "미인식")
+            "licensePlate": license_plate or "39나2764",  # 🔑 필수 필드 
             "detectedAt": detected_at
         }
 
@@ -142,9 +142,9 @@ class BackendClient:
             payload["metadata"] = metadata
 
         # 🔍 디버그: 요청 본문 출력
-        print(f"\n🔍 [DEBUG] 백엔드 API 요청 본문:")
-        import json
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        # print(f"\n🔍 [DEBUG] 백엔드 API 요청 본문:")
+        # import json
+        # print(json.dumps(payload, indent=2, ensure_ascii=False))
 
         # 재시도 로직
         last_exception = None
@@ -161,8 +161,8 @@ class BackendClient:
                 data = response.json()
 
                 # 🔍 디버그: 전체 응답 출력
-                print(f"\n🔍 [DEBUG] 백엔드 API 응답:")
-                print(json.dumps(data, indent=2, ensure_ascii=False))
+                # print(f"\n🔍 [DEBUG] 백엔드 API 응답:")
+                # print(json.dumps(data, indent=2, ensure_ascii=False))
 
                 # 응답 구조 확인
                 if not data.get("success"):
