@@ -73,7 +73,7 @@ def main():
         CameraConfig(
             camera_id="video_test",
             camera_type="mp4",
-            source="/home/roadcop/workspace/S13P31A302/emb/tests/fixtures/test4.mp4",
+            source="/home/roadcop/workspace/S13P31A302/emb/tests/fixtures/test5.mp4",
             site_id="video_test",
             cctv_id=cctv_id,
             enabled=True,  # MP4 테스트 활성화

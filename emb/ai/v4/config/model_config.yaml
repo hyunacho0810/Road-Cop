@@ -3,22 +3,22 @@
 # YOLO Detection (Crosswalk + Stopline + Vehicle)
 yolo:
   # 차량 검출 모델 (COCO 사전학습 모델)
-  vehicle_model_path: "checkpoints/car_detect/best_car.pt"
+  vehicle_model_path: "emb/ai/v4/checkpoints/car_detect/best_car.pt"
   # 횡단보도/정지선 검출 모델
-  crosswalk_model_path: "checkpoints/yolo_crosswalk/best.pt"
+  crosswalk_model_path: "emb/ai/v4/checkpoints/yolo_crosswalk/best.pt"
   device: "cuda" # Use CUDA for GPU acceleration on Jetson Orin Nano
   conf_threshold: 0.3
   iou_threshold: 0.5
 
 # Lane Detection (U-Net Segmentation)
 lane:
-  model_path: "checkpoints/line_detect/lane_seg_epoch40.pt"
+  model_path: "emb/ai/v4/checkpoints/line_detect/lane_seg_epoch40.pt"
   device: "cuda" # Use CUDA for GPU acceleration on Jetson Orin Nano
   confidence_threshold: 0.5
 
 # License Plate Detection
 license_plate:
-  model_path: "checkpoints/license_plate_detect/kr_license_plate_detector.pt"
+  model_path: "emb/ai/v4/checkpoints/license_plate_detect/kr_license_plate_detector.pt"
   device: "cuda" # Use CUDA for GPU acceleration on Jetson Orin Nano
   conf_threshold: 0.25
 
