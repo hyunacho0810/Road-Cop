@@ -12,7 +12,7 @@ DATABASE_URL = os.getenv("POSTGRESQL_DATABASE_URL")
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,  # 연결 상태 확인
-    echo=True  # SQL 쿼리 로그 출력 (디버깅용, 나중에 False로 변경 가능)
+    echo=False  # 디버깅용 SQL 쿼리 로그 출력
 )
 
 # DB 세션 생성하기
