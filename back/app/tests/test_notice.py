@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 
 import pytest
 from sqlalchemy.orm import Session
@@ -25,19 +25,32 @@ def test_generate_notice_number_sequence(db: Session = next(get_db())):
     """
     Test that subsequent notice numbers increment correctly
     """
-    # Arrange
     now_utc = datetime.now(timezone.utc)
-    violation_type = 2  # Different violation type for this test
+    violation_type = 2
 
-    # Act
+    # 1. 첫 notice 번호 생성
     first_notice_number = generate_notice_number(violation_type, now_utc, db)
+
+    # 2. "실제처럼" Notice 레코드를 하나 저장
+    notice = Notice(
+        violation_fk=1,  # FK 필수면 알맞게 채우기
+        station_fk=1,
+        car_fk="12가3456",
+        notice_number=first_notice_number,
+        due_date=now_utc + timedelta(days=30),
+        created_at=now_utc,
+        expires_at=now_utc + timedelta(days=60),
+    )
+    db.add(notice)
+    db.commit()
+
+    # 3. 두 번째 notice 번호 생성
     second_notice_number = generate_notice_number(violation_type, now_utc, db)
 
-    # Assert
     first_num = int(first_notice_number.split('-')[-1])
     second_num = int(second_notice_number.split('-')[-1])
 
-    raise second_num == first_num + 1
+    assert second_num == first_num + 1
 
 def generate_notice_number(
     violation_type: int,
