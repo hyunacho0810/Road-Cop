@@ -166,56 +166,7 @@ class Visualizer:
 
         return vis
     
-    def draw_lanes(self,
-                  frame: np.ndarray,
-                  lanes: List[Dict]) -> np.ndarray:
-        """
-        차선 그리기
-
-        Args:
-            frame: 입력 프레임
-            lanes: 차선 리스트
-                [{'lane_id': 0, 'points': [(x,y), ...], 'lane_type': 'white_solid', ...}, ...]
-
-        Returns:
-            vis_frame: 시각화된 프레임
-        """
-        vis = frame.copy()
-
-        for lane in lanes:
-            points = lane['points']
-
-            if len(points) < 2:
-                continue
-
-            pts = np.array(points, dtype=np.int32)
-
-            # lane_type 기반 색상 결정
-            lane_type = lane.get('lane_type', '')
-            line_color = lane.get('line_color', '백색')  # 하위 호환
-            line_type = lane.get('line_type', '실선')    # 하위 호환
-
-            # 색상: 노란색(yellow) 차선은 노란색, 흰색(white) 차선은 하늘색
-            if lane_type.startswith('yellow') or line_color == '황색':
-                color = (0, 255, 255)  # 노란색 (BGR)
-            else:
-                color = (255, 255, 0)  # 하늘색 (BGR)
-
-            # 두께: 실선(solid)은 굵게, 점선(dotted)은 얇게
-            if 'solid' in lane_type or line_type == '실선':
-                thickness = 3
-            else:
-                thickness = 2
-
-            cv2.polylines(vis, [pts], False, color, thickness)
-
-            # Lane ID (시작점에 표시)
-            if len(points) > 0:
-                x, y = points[0]
-                cv2.putText(vis, f"L{lane['lane_id']}", (int(x), int(y)),
-                           self.font, 0.5, color, 1)
-
-        return vis
+    # draw_lanes 메서드 제거됨 (차선 시각화 불필요)
     
     def draw_violations(self,
                        frame: np.ndarray,
@@ -338,11 +289,8 @@ class Visualizer:
         # if tracks:
         #     vis = self.draw_tracks(vis, tracks, show_trajectory=True)
 
-        # 3. 차선
-        lanes = result.get('lanes', [])
-        if lanes:
-            vis = self.draw_lanes(vis, lanes)
-        
+        # 3. 차선 시각화 제거됨
+
         # 4. 위반
         violations = result.get('violations', [])
         if violations:
