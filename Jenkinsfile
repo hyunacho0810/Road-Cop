@@ -38,7 +38,7 @@ pipeline {
             when {
                 expression {
                     def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
-                    return branchName == 'release' || branchName == 'master'
+                    return branchName == 'master'
                 }
             }
             steps {
@@ -62,7 +62,7 @@ ENDSSH
             when {
                 expression {
                     def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
-                    return branchName == 'release' || branchName == 'master'
+                    return branchName == 'master'
                 }
             }
             steps {
@@ -91,7 +91,7 @@ ENDSSH
             when {
                 expression {
                     def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
-                    return branchName == 'release'
+                    return branchName == 'master'
                 }
             }
             steps {
@@ -105,15 +105,15 @@ ENDSSH
             }
         }
         
-        stage('Deploy to Staging (Release)') {
+        stage('Deploy to Production (Blue-Green)') {
             when {
                 expression {
                     def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
-                    return branchName == 'release'
+                    return branchName == 'master'
                 }
             }
             steps {
-                echo '🚀 Deploying to staging (Blue-Green) on EC2...'
+                echo '🚀 Deploying to production (Blue-Green) on EC2...'
                 sh """
                     ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
                         cd ${PROJECT_DIR}
@@ -170,37 +170,14 @@ ENDSSH
             }
         }
         
-        stage('Deploy to Production (Master)') {
+        
+        stage('Cleanup') {
             when {
                 expression {
                     def branchName = env.GIT_BRANCH.replaceAll('origin/', '').replaceAll('refs/heads/', '').replaceAll('refs/remotes/origin/', '')
                     return branchName == 'master'
                 }
             }
-            steps {
-                echo '🎯 Deploying to production on EC2...'
-                input message: 'Deploy to production?', ok: 'Deploy'
-                sh """
-                    ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
-                        cd ${PROJECT_DIR}
-                        
-                        # 전체 서비스 재시작
-                        docker-compose up -d postgres redis backend-blue backend-green frontend
-                        
-                        # Frontend 재빌드
-                        docker-compose build frontend --no-cache
-                        docker-compose up -d frontend
-                        
-                        # Nginx 재시작
-                        docker restart nginxserver
-                        
-                        echo "✅ Production deployment complete"
-ENDSSH
-                """
-            }
-        }
-        
-        stage('Cleanup') {
             steps {
                 echo '🧹 Cleaning up on EC2...'
                 sh """
