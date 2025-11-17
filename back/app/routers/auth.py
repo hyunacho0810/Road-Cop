@@ -79,10 +79,12 @@ async def login(
         expires_delta=access_token_expires
     )
 
+    # Pass the current access token when creating a refresh token
     refresh_token = create_refresh_token(
         data={
             "sub": police_station.station_code
-        }
+        },
+        current_access_token=access_token  # Pass the current access token
     )
 
     # 5. 응답 생성
@@ -126,7 +128,10 @@ async def refresh_access_token(
             detail="유효하지 않은 refresh 토큰입니다."
         )
 
-    # 3. 새 access token 발급
+    # 3. 기존 access token 블랙리스트 등록
+    blacklist_token(credentials.credentials, expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+
+    # 4. 새 access token 발급
     station_code = payload.get("sub")
     station = db.query(PoliceStation).filter(
         PoliceStation.station_code == station_code
