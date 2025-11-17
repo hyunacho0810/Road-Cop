@@ -184,6 +184,7 @@ def get_dashboard(
             CCTV.x_coord,
             CCTV.y_coord,
             CCTV.external_url,
+            CCTV.is_active
         )
         .filter(CCTV.station_fk == me.id)
         .all()
@@ -197,7 +198,7 @@ def get_dashboard(
 
     # 5. CCTV 목록 + per_cctv 정보 합치기
     cctv_items_data = []
-    for (cid, name, x, y, url) in cctv_rows:
+    for (cid, name, x, y, url, active) in cctv_rows:
         stats = per_cctv_map.get(cid, {"total": 0, "by_type": []})
         cctv_items_data.append(
             {
@@ -205,6 +206,7 @@ def get_dashboard(
                 "name": name,
                 "x_coord": _decimal_to_float(x),
                 "y_coord": _decimal_to_float(y),
+                "is_active": active,
                 "external_url": url or "",
                 "total": stats["total"],
                 "by_type": stats["by_type"],
