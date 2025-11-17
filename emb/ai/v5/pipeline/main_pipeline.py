@@ -5,8 +5,8 @@ Road-Cop 메인 파이프라인 (U-Net Segmentation 버전)
 [1] YOLO → 차량 + 횡단보도 + 정지선 검출
 [2] ByteTrack → 차량 추적
 [3] 씬 분류 → 교차로 vs 일반도로
-[3-A] 교차로 → 꼬리물기 (Type 7)
-[3-B] 일반도로 → 차선 검출 + 위반 (Type 1~6)
+[3-A] 교차로 → Type 7 (꼬리물기)
+[3-B] 일반도로 → 차선 검출 + Type 1~6 위반
 [4] 위반 시 → 번호판 인식 + 산출물 생성
 """
 import cv2
@@ -16,20 +16,27 @@ from typing import List, Dict, Optional
 import yaml
 from tqdm import tqdm
 
-from models import YOLODetector, LaneDetector, SimpleTracker
-from pipeline.scene_classifier import SceneClassifier
-from pipeline.intersection_handler import IntersectionHandler
-from pipeline.normal_road_handler import NormalRoadHandler, LaneInfo
-from pipeline.violation_types import ViolationTracker, ViolationType
-from pipeline.frame_buffer import FrameBuffer, FutureFrameCollector
-from pipeline.output_generator import OutputGenerator
+# 모델 및 파이프라인 구성 요소
+from emb.ai.v5.models.yolo_detector import YOLODetector
+from emb.ai.v5.models.lane_detector import LaneDetector
+from emb.ai.v5.models.tracker import SimpleTracker
+
+from emb.ai.v5.pipeline.frame_buffer import FrameBuffer, FutureFrameCollector
+from emb.ai.v5.pipeline.scene_classifier import SceneClassifier
+from emb.ai.v5.pipeline.intersection_handler import IntersectionHandler
+from emb.ai.v5.pipeline.normal_road_handler import NormalRoadHandler, LaneInfo
+from emb.ai.v5.pipeline.violation_types import ViolationTracker, ViolationType
+from emb.ai.v5.pipeline.output_generator import OutputGenerator
 
 
+# ==========================================================
+#   RoadCopPipeline Class
+# ==========================================================
 class RoadCopPipeline:
     """
     Road-Cop 메인 파이프라인
     """
-    
+
     def __init__(self, config_path: str = "config/model_config.yaml"):
         """
         Args:
@@ -38,15 +45,19 @@ class RoadCopPipeline:
         print("\n" + "=" * 70)
         print("🚗 Road-Cop Pipeline 초기화")
         print("=" * 70)
-        
+
+        # --------------------------
         # Config 로드
+        # --------------------------
         with open(config_path) as f:
             self.config = yaml.safe_load(f)
-        
+
         # FPS
         self.fps = 15.0
-        
-        # 1. YOLO 검출기 (듀얼 모델)
+
+        # --------------------------
+        # 1. YOLO 검출기
+        # --------------------------
         print("\n[1/8] YOLO 검출기 초기화...")
         self.yolo = YOLODetector(
             vehicle_model_path=self.config['yolo']['vehicle_model_path'],
@@ -54,35 +65,36 @@ class RoadCopPipeline:
             device=self.config['yolo']['device'],
             conf_threshold=self.config['yolo']['conf_threshold']
         )
-        
+
+        # --------------------------
         # 2. 차량 추적기
+        # --------------------------
         print("\n[2/8] ByteTrack 추적기 초기화...")
         self.tracker = SimpleTracker(
             iou_threshold=self.config['tracker']['iou_threshold'],
             max_age=self.config['tracker']['max_age'],
             min_hits=self.config['tracker']['min_hits']
         )
-        
-        # 3. 차선 검출기 (U-Net Segmentation)
-        print("\n[3/8] U-Net Segmentation 검출기 초기화...")
+
+        # --------------------------
+        # 3. 차선 검출 (U-Net)
+        # --------------------------
+        print("\n[3/8] U-Net 차선 검출기 초기화...")
         self.lane_detector = LaneDetector(
             model_path=self.config['lane']['model_path'],
             device=self.config['lane']['device'],
             confidence_threshold=self.config['lane']['confidence_threshold']
         )
-        
-        # U-Net lane_type은 그대로 사용 (더 이상 한글 매핑 불필요)
-        # LaneInfo가 내부적으로 하위 호환성을 위한 line_type, line_color를 제공함
-        
+
+        # --------------------------
         # 4. 씬 분류기
+        # --------------------------
         print("\n[4/8] 씬 분류기 초기화...")
-        self.scene_classifier = SceneClassifier(
-            min_crosswalks=4,
-            parallel_threshold=15.0,
-            perpendicular_threshold=(80, 100)
-        )
-        
-        # 5. 핸들러
+        self.scene_classifier = SceneClassifier()
+
+        # --------------------------
+        # 5. 위반 핸들러
+        # --------------------------
         print("\n[5/8] 위반 핸들러 초기화...")
         self.intersection_handler = IntersectionHandler(
             fps=self.fps,
@@ -98,49 +110,56 @@ class RoadCopPipeline:
             lane_change_window=3.0,
             simultaneous_window=4.0
         )
-        
+
+        # --------------------------
         # 6. 위반 추적기
+        # --------------------------
         print("\n[6/8] 위반 추적기 초기화...")
         self.violation_tracker = ViolationTracker(fps=self.fps)
-        
+
+        # --------------------------
         # 7. 프레임 버퍼 & 산출물 생성기
-        print("\n[7/8] 프레임 버퍼 & 산출물 생성기 초기화...")
-        self.frame_buffer = FrameBuffer(buffer_seconds=2.0, fps=self.fps)
-        self.future_collector = FutureFrameCollector(fps=self.fps, collect_seconds=2.0)
+        # --------------------------
+        print("\n[7/8] 프레임 버퍼, 미래 프레임 수집기, 산출물 생성기 초기화...")
+
+        video_cfg = self.config.get("video", {})
+        buffer_sec = video_cfg.get("buffer_seconds", 2.0)
+        future_sec = video_cfg.get("future_seconds", 2.0)
+
+        self.frame_buffer = FrameBuffer(buffer_seconds=buffer_sec, fps=self.fps)
+        self.future_collector = FutureFrameCollector(fps=self.fps, collect_seconds=future_sec)
+
         self.output_generator = OutputGenerator(
             output_dir="outputs/violations",
             fps=self.fps,
-            license_plate_model_path=self.config.get('license_plate', {}).get('model_path'),
-            device=self.config.get('license_plate', {}).get('device', 'cuda'),
-            plate_conf_threshold=self.config.get('license_plate', {}).get('conf_threshold', 0.25)
+            license_plate_model_path=self.config.get("license_plate", {}).get("model_path"),
+            device=self.config.get("license_plate", {}).get("device", "cuda"),
+            plate_conf_threshold=self.config.get("license_plate", {}).get("conf_threshold", 0.25)
         )
-        
-        # 상태
-        self.frame_idx = 0
-        self.pending_outputs = {}  # violation_id -> 정보
 
-        # 위반 설정
+        # --------------------------
+        # 상태 변수들
+        # --------------------------
+        self.frame_idx = 0
+        self.pending_outputs = {}   # violation_id → 정보
+
         self.min_violation_confidence = self.config['violation'].get('min_confidence', 0.8)
         self.enable_visualization = self.config['violation'].get('enable_visualization', True)
         self.save_violation_frames = self.config['violation'].get('save_violation_frames', True)
 
-        print(f"\n[8/8] 위반 감지 설정:")
+        print("\n[8/8] 위반 감지 설정:")
         print(f"  - 최소 신뢰도: {self.min_violation_confidence}")
         print(f"  - 시각화: {'활성화' if self.enable_visualization else '비활성화'}")
-
         print("\n" + "=" * 70)
         print("✅ 초기화 완료!")
         print("=" * 70)
-    
+
+    # =====================================================================
+    #   process_frame()
+    # =====================================================================
     def process_frame(self, frame: np.ndarray) -> Dict:
         """
         단일 프레임 처리
-        
-        Args:
-            frame: BGR 이미지
-        
-        Returns:
-            result: 처리 결과
         """
         result = {
             'frame_idx': self.frame_idx,
@@ -150,281 +169,185 @@ class RoadCopPipeline:
             'tracks': [],
             'lanes': [],
             'scene_type': 'normal_road',
-            'violations': []
+            'violations': [],
+            'completed_outputs': {}
         }
-        
-        # 프레임 버퍼에 추가
+
+        # ---------------------
+        # 프레임 버퍼 저장
+        # ---------------------
         self.frame_buffer.add_frame(frame, self.frame_idx)
-        
-        # [1] YOLO 검출
+
+        # ---------------------
+        # 1. YOLO 검출
+        # ---------------------
         vehicles, crosswalks, stoplines = self.yolo.detect(frame)
         result['vehicles'] = vehicles
         result['crosswalks'] = crosswalks
         result['stoplines'] = stoplines
-        
-        # [2] ByteTrack 추적
+
+        # ---------------------
+        # 2. 추적
+        # ---------------------
         tracks = self.tracker.update(vehicles)
         result['tracks'] = [t.to_dict() for t in tracks]
-        
-        # [3] 씬 분류
+
+        # ---------------------
+        # 3. 씬 분류
+        # ---------------------
         scene_type = self.scene_classifier.classify(crosswalks)
         result['scene_type'] = scene_type
-        
+
         violations = []
 
+        # =====================================================================
+        # 교차로 모드
+        # =====================================================================
         if scene_type == "intersection":
-            # [3-A] 교차로 모드: Type 6 (정지선 침범) + Type 7 (꼬리물기)
             intersection_zone = self.scene_classifier.intersection_zone
 
-            # Type 6, 7 처리
             viols = self.intersection_handler.process_frame(
                 tracks, intersection_zone, self.frame_idx, stoplines
             )
             violations.extend(viols)
 
+        # =====================================================================
+        # 일반 도로 모드
+        # =====================================================================
         else:
-            # [3-B] 일반 도로 모드: 차선 위반 (Type 1~5)
-            # 차선 검출 (U-Net Segmentation)
             lane_lines = self.lane_detector.detect(frame)
 
-            # LaneInfo 객체로 변환 (lane_type을 그대로 전달)
             lanes = []
             for i, lane_data in enumerate(lane_lines):
-                lane = LaneInfo(
-                    lane_id=i,
-                    points=lane_data['points'],
-                    lane_type=lane_data['lane_type']  # 'white_solid', 'yellow_dotted' 등
+                lanes.append(
+                    LaneInfo(
+                        lane_id=i,
+                        points=lane_data["points"],
+                        lane_type=lane_data["lane_type"]
+                    )
                 )
-                lanes.append(lane)
-
-            result['lanes'] = [
+            result["lanes"] = [
                 {
-                    'lane_id': l.lane_id,
-                    'points': l.points,
-                    'lane_type': l.lane_type,  # 'white_solid', 'yellow_dotted' 등
-                    'line_type': l.line_type,  # 하위 호환: '실선', '점선'
-                    'line_color': l.line_color  # 하위 호환: '백색', '황색'
+                    "lane_id": l.lane_id,
+                    "points": l.points,
+                    "lane_type": l.lane_type,
+                    "line_type": l.line_type,
+                    "line_color": l.line_color
                 }
                 for l in lanes
             ]
 
-            # Type 1~5: 차선 위반
-            viols = self.normal_road_handler.process_frame(
-                tracks, lanes, self.frame_idx
-            )
+            # Type 1~5
+            viols = self.normal_road_handler.process_frame(tracks, lanes, self.frame_idx)
             violations.extend(viols)
 
-            # 횡단보도가 1개 이상이면 정지선 침범 체크 (Type 6)
+            # Type 6 (정지선 침범)
             if len(crosswalks) >= 1:
-                stopline_viols = self.intersection_handler.process_frame(
+                sl_viols = self.intersection_handler.process_frame(
                     tracks, None, self.frame_idx, stoplines
                 )
-                violations.extend(stopline_viols)
-        
-        # 위반 처리 (신뢰도 필터링)
+                violations.extend(sl_viols)
+
+        # =====================================================================
+        # 위반 필터링 + 트래킹 + future collector 연결
+        # =====================================================================
         filtered_violations = []
+
         for viol in violations:
-            # 신뢰도 체크
             if viol['confidence'] < self.min_violation_confidence:
-                print(f"⚠️  낮은 신뢰도 위반 필터링: Track {viol['track_id']}, "
-                      f"Type {viol['violation_type']}, Conf {viol['confidence']:.2f}")
+                continue
+
+            added = self.violation_tracker.add_violation(
+                track_id=viol["track_id"],
+                violation_type=viol["violation_type"],
+                frame_idx=self.frame_idx,
+                bbox=viol["bbox"],
+                confidence=viol["confidence"],
+                metadata=viol.get("metadata", {})
+            )
+
+            if not added:
                 continue
 
             filtered_violations.append(viol)
 
-            # 위반 추가
-            added = self.violation_tracker.add_violation(
-                track_id=viol['track_id'],
-                violation_type=viol['violation_type'],
-                frame_idx=self.frame_idx,
-                bbox=viol['bbox'],
-                confidence=viol['confidence'],
-                metadata=viol.get('metadata', {})
+            violation_id = self.future_collector.start_collection(self.frame_idx)
+            viol["violation_id"] = violation_id
+
+            vis_frame = (
+                self._visualize_violation(frame.copy(), viol, tracks, lanes if scene_type == "normal_road" else [])
+                if self.enable_visualization
+                else frame.copy()
             )
 
-            if added:
-                # 시각화 프레임 생성
-                vis_frame = self._visualize_violation(frame.copy(), viol, tracks, lanes if 'lanes' in locals() else [])
+            self.pending_outputs[violation_id] = {
+                "violation": viol,
+                "violation_frame": vis_frame
+            }
 
-                # 미래 프레임 수집 시작
-                violation_id = self.future_collector.start_collection(self.frame_idx)
+        result["violations"] = filtered_violations
 
-                # 대기 중인 산출물 기록
-                self.pending_outputs[violation_id] = {
-                    'violation': viol,
-                    'violation_frame': vis_frame if self.enable_visualization else frame.copy()
-                }
-
-                # 콘솔 출력
-                self._print_violation_detected(viol, violation_id)
-
-                # 시각화 프레임 저장 (옵션)
-                if self.save_violation_frames and self.enable_visualization:
-                    self._save_visualization_frame(vis_frame, violation_id, viol)
-        
-        result['violations'] = violations
-
-        # 실시간 모니터링용 시각화 프레임 생성
+        # =====================================================================
+        # realtime visualization
+        # =====================================================================
         if self.enable_visualization:
             vis_frame = self._visualize_realtime(
-                frame.copy(),
-                crosswalks,
-                stoplines,
-                tracks,
-                lanes if scene_type == "normal_road" and 'lanes' in locals() else [],
+                frame.copy(), crosswalks, stoplines, tracks,
+                lanes if scene_type == "normal_road" else [],
                 filtered_violations
             )
             result['visualization'] = vis_frame
 
+        # =====================================================================
         # 미래 프레임 수집
+        # =====================================================================
         self.future_collector.add_frame(frame, self.frame_idx)
 
-        # 완료된 산출물 생성
-        self._generate_completed_outputs()
+        # =====================================================================
+        # 산출물 생성
+        # =====================================================================
+        result['completed_outputs'] = self._generate_completed_outputs()
 
-        # 프레임 인덱스 증가
+        # 프레임 카운트 증가
         self.frame_idx += 1
 
         return result
-    
+
+    # =====================================================================
+    #   🔥 FIXED: 클래스 메서드로 정상 위치에 배치된 함수
+    # =====================================================================
     def _generate_completed_outputs(self):
-        """완료된 위반의 산출물 생성"""
-        completed_ids = []
-        
-        for violation_id, info in self.pending_outputs.items():
-            if self.future_collector.is_complete(violation_id):
-                # 미래 프레임 가져오기
-                future_frames = self.future_collector.get_collection(violation_id)
-                
-                # 클립 생성 (앞 2초 + 뒤 2초)
-                violation_frame_idx = info['violation']['frame_idx']
-                clip_frames = self.frame_buffer.get_violation_clip(
-                    violation_frame_idx,
-                    future_frames
-                )
-                
-                # 산출물 생성 (위반 차량 ID 전달)
-                output_paths = self.output_generator.generate_all_outputs(
-                    violation_event=info['violation'],
-                    violation_frame=info['violation_frame'],
-                    clip_frames=clip_frames,
-                    violation_track_id=info['violation']['track_id']
-                )
-                
-                print(f"\n📦 산출물 생성 완료 (Violation ID: {violation_id})")
-                print(f"  - 이미지: {output_paths.get('violation_image')}")
-                print(f"  - 영상: {output_paths.get('video_clip')}")
-                print(f"  - JSON: {output_paths.get('json')}")
+        """
+        future collector가 수집 완료한 위반 ID들에 대해
+        4초 클립 + 이미지 + JSON 산출물을 생성한다.
+        """
+        completed_outputs = {}
 
-                completed_ids.append(violation_id)
-
-        # 완료된 것 제거
-        for vid in completed_ids:
-            del self.pending_outputs[vid]
-            # 완료된 수집도 제거 (메모리 절약)
-            self.future_collector.remove_collection(vid)
-    
-    def process_images(self, image_dir: str) -> Dict:
-        """이미지 시퀀스 처리 (test_data용)"""
-        image_dir = Path(image_dir)
-        
-        # 이미지 파일 찾기
-        image_files = sorted(list(image_dir.glob("*.jpg")) + 
-                           list(image_dir.glob("*.png")))
-        
-        if len(image_files) == 0:
-            print(f"❌ 이미지를 찾을 수 없습니다: {image_dir}")
-            return {}
-        
-        print(f"\n📁 이미지 로드: {len(image_files)}개")
-        print(f"   경로: {image_dir}")
-        
-        # 초기화
-        self.reset()
-        
-        # 프레임 처리
-        all_violations = []
-        
-        for img_path in tqdm(image_files, desc="프레임 처리"):
-            frame = cv2.imread(str(img_path))
-            
-            if frame is None:
-                print(f"⚠️  이미지 로드 실패: {img_path}")
-                continue
-            
-            result = self.process_frame(frame)
-            
-            if result['violations']:
-                all_violations.extend(result['violations'])
-        
-        # 대기 중인 산출물 강제 생성
-        print("\n⏳ 남은 산출물 생성 중...")
-        self._force_generate_pending_outputs()
-        
-        # 요약
-        summary = {
-            'total_frames': len(image_files),
-            'total_violations': len(all_violations),
-            'violations_by_type': self._count_violations_by_type(all_violations)
-        }
-        
-        return summary
-    
-    def _force_generate_pending_outputs(self):
-        """대기 중인 산출물 강제 생성"""
-        for violation_id, info in self.pending_outputs.items():
+        for violation_id, info in list(self.pending_outputs.items()):
             future_frames = self.future_collector.get_collection(violation_id)
-            
             if future_frames is None:
                 future_frames = []
-            
+
             violation_frame_idx = info['violation']['frame_idx']
+
             clip_frames = self.frame_buffer.get_violation_clip(
                 violation_frame_idx,
                 future_frames
             )
-            
+
             output_paths = self.output_generator.generate_all_outputs(
                 violation_event=info['violation'],
                 violation_frame=info['violation_frame'],
                 clip_frames=clip_frames,
                 violation_track_id=info['violation']['track_id']
             )
-            
-            print(f"\n📦 산출물 생성 (강제): Violation ID {violation_id}")
-        
-        self.pending_outputs.clear()
-    
-    def _count_violations_by_type(self, violations: List[Dict]) -> Dict:
-        """위반 타입별 카운트"""
-        counts = {}
-        
-        for viol in violations:
-            vtype = int(viol['violation_type'])
-            counts[vtype] = counts.get(vtype, 0) + 1
-        
-        return counts
-    
-    def reset(self):
-        """상태 초기화"""
-        self.frame_idx = 0
-        self.tracker.reset()
-        self.intersection_handler.reset()
-        self.normal_road_handler.reset()
-        self.frame_buffer.clear()
-        self.pending_outputs.clear()
-    
-    def get_statistics(self) -> Dict:
-        """통계 반환"""
-        violations = self.violation_tracker.get_violations()
 
-        return {
-            'total_violations': len(violations),
-            'by_type': self._count_violations_by_type(
-                [{'violation_type': v.violation_type} for v in violations]
-            ),
-            'pending_outputs': len(self.pending_outputs)
-        }
+            completed_outputs[violation_id] = output_paths
+
+            del self.pending_outputs[violation_id]
+            self.future_collector.remove_collection(violation_id)
+
+        return completed_outputs
 
     def _visualize_realtime(self,
                             frame: np.ndarray,

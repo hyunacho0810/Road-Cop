@@ -95,7 +95,9 @@ class FrameBuffer:
         
         # 4. 결합
         clip_frames = past_frames + future_frames_only
-        
+
+        print(f"📹 Clip 생성: {len(past_frames)} past + {len(future_frames_only)} future = {len(clip_frames)} total")
+
         return clip_frames
     
     def get_frames_around(self,

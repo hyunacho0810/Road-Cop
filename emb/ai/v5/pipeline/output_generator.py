@@ -107,9 +107,9 @@ class OutputGenerator:
         )
         output_paths['violation_image'] = str(violation_image_path)
         
-        # 2. 4초 영상 (다른 차량 블러 처리)
+        # 2. 4초 영상
         video_path = self._save_video_clip(
-            clip_frames, prefix, violation_bbox=bbox
+            clip_frames, prefix
         )
         output_paths['video_clip'] = str(video_path)
         
@@ -167,16 +167,13 @@ class OutputGenerator:
     
     def _save_video_clip(self,
                         frames: List[np.ndarray],
-                        prefix: str,
-                        violation_bbox: List[float] = None) -> Path:
+                        prefix: str) -> Path:
         """
         2. 4초 영상 저장 (앞 2초 + 뒤 2초)
-        위반 차량 외 다른 차량들은 블러 처리
 
         Args:
             frames: 프레임 리스트
             prefix: 파일명 prefix
-            violation_bbox: 위반 차량 bbox [x1, y1, x2, y2]
         """
         if len(frames) == 0:
             print("⚠️  영상 프레임이 없습니다")
@@ -189,12 +186,11 @@ class OutputGenerator:
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
         writer = cv2.VideoWriter(str(output_path), fourcc, self.fps, (w, h))
 
-        print(f"🎬 영상 생성 중 (블러 처리 적용)...")
+        print(f"🎬 영상 생성 중...")
 
         for frame in frames:
-            # 블러 처리된 프레임 생성
-            processed_frame = self._apply_privacy_blur(frame, violation_bbox)
-            writer.write(processed_frame)
+            # 원본 프레임 그대로 저장 (블러 처리 제거)
+            writer.write(frame)
 
         writer.release()
 
