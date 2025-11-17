@@ -59,6 +59,9 @@ emb/data/outputs/*
 # Docker
 docker-compose.override.yml
 
+# Nginx (동적으로 변경되는 설정 파일)
+nginx/conf.d/service-env.inc
+
 # OS
 Thumbs.db
 .DS_Store
