@@ -71,9 +71,12 @@ ENDSSH
                     ssh -o StrictHostKeyChecking=no -i ${SSH_KEY} ${EC2_USER}@${EC2_HOST} << 'ENDSSH'
                         cd ${PROJECT_DIR}
                         
-                        # backend-blue와 backend-green은 같은 이미지이므로 한 번만 빌드
-                        echo "🔨 Building backend..."
+                        # Blue-Green 모두 최신 버전으로 빌드 (Docker 캐시 활용)
+                        echo "🔨 Building backend-blue..."
                         docker-compose build backend-blue
+                        
+                        echo "🔨 Building backend-green..."
+                        docker-compose build backend-green
                         
                         echo "🔨 Building frontend..."
                         docker-compose build frontend
