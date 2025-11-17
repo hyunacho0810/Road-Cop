@@ -3,7 +3,7 @@
 
 5개 산출물:
 1. 위반 순간 이미지
-2. 10초 영상 (앞 5초 + 뒤 5초)
+2. 4초 영상 (앞 2초 + 뒤 2초)
 3. 차량 확대 + 동승자 마스킹 이미지
 4. 번호판 확대 이미지 (YOLO 검출)
 5. JSON 메타데이터 (번호판 번호 포함)
@@ -49,6 +49,8 @@ class OutputGenerator:
         (self.output_dir / "images").mkdir(exist_ok=True)
         (self.output_dir / "videos").mkdir(exist_ok=True)
         (self.output_dir / "crops").mkdir(exist_ok=True)
+        (self.output_dir / "crops" / "vehicle").mkdir(exist_ok=True)  # 차량 확대 이미지
+        (self.output_dir / "crops" / "plate").mkdir(exist_ok=True)     # 번호판 이미지
         (self.output_dir / "json").mkdir(exist_ok=True)
 
         # 번호판 검출기 초기화
@@ -79,7 +81,7 @@ class OutputGenerator:
         Args:
             violation_event: 위반 이벤트 정보
             violation_frame: 위반 순간 프레임
-            clip_frames: 10초 영상 프레임들
+            clip_frames: 4초 영상 프레임들
             violation_track_id: 위반 차량 track ID (블러 처리에 사용)
 
         Returns:
@@ -105,7 +107,7 @@ class OutputGenerator:
         )
         output_paths['violation_image'] = str(violation_image_path)
         
-        # 2. 10초 영상 (다른 차량 블러 처리)
+        # 2. 4초 영상 (다른 차량 블러 처리)
         video_path = self._save_video_clip(
             clip_frames, prefix, violation_bbox=bbox
         )
@@ -168,7 +170,7 @@ class OutputGenerator:
                         prefix: str,
                         violation_bbox: List[float] = None) -> Path:
         """
-        2. 10초 영상 저장 (앞 5초 + 뒤 5초)
+        2. 4초 영상 저장 (앞 2초 + 뒤 2초)
         위반 차량 외 다른 차량들은 블러 처리
 
         Args:
@@ -261,7 +263,7 @@ class OutputGenerator:
         vehicle_crop[0:mask_h, 0:mask_w] = 255  # 흰색
         
         # 저장
-        output_path = self.output_dir / "crops" / f"{prefix}_vehicle_masked.jpg"
+        output_path = self.output_dir / "crops" / "vehicle" / f"{prefix}_vehicle_masked.jpg"
         cv2.imwrite(str(output_path), vehicle_crop)
         
         return output_path
@@ -325,7 +327,7 @@ class OutputGenerator:
             print("  ⚠️  번호판 검출기가 초기화되지 않았습니다")
 
         # 번호판 이미지 저장
-        output_path = self.output_dir / "crops" / f"{prefix}_plate.jpg"
+        output_path = self.output_dir / "crops" / "plate" / f"{prefix}_plate.jpg"
         if plate_crop is not None:
             cv2.imwrite(str(output_path), plate_crop)
         else:

@@ -139,38 +139,31 @@ class Visualizer:
                    show_trajectory: bool = True) -> np.ndarray:
         """
         추적 결과 그리기
-        
+
         Args:
             frame: 입력 프레임
             tracks: 추적 결과
-            show_trajectory: 궤적 표시 여부
-        
+            show_trajectory: 궤적 표시 여부 (사용 안 함)
+
         Returns:
             vis_frame: 시각화된 프레임
         """
         vis = frame.copy()
-        
+
         for track in tracks:
             track_id = track['track_id']
             bbox = track['bbox']
-            
+
             x1, y1, x2, y2 = [int(v) for v in bbox]
-            
+
             # bbox
             cv2.rectangle(vis, (x1, y1), (x2, y2), self.colors['track_id'], 2)
-            
-            # Track ID
-            label = f"ID:{track_id}"
+
+            # Track ID with type (type1, type2, etc.)
+            label = f"type{track_id}"
             cv2.putText(vis, label, (x1, y1 - 5),
                        self.font, self.font_scale, self.colors['track_id'], self.thickness)
-            
-            # 궤적
-            if show_trajectory and 'center_history' in track:
-                history = track['center_history']
-                if len(history) >= 2:
-                    pts = np.array(history, dtype=np.int32)
-                    cv2.polylines(vis, [pts], False, self.colors['track_id'], 2)
-        
+
         return vis
     
     def draw_lanes(self,
@@ -339,12 +332,12 @@ class Visualizer:
             pass
         
         vis = self.draw_scene_info(vis, scene_type, intersection_zone)
-        
-        # 2. 추적
-        tracks = result.get('tracks', [])
-        if tracks:
-            vis = self.draw_tracks(vis, tracks, show_trajectory=True)
-        
+
+        # 2. 추적 (주석 처리 - 위반 차량만 시각화)
+        # tracks = result.get('tracks', [])
+        # if tracks:
+        #     vis = self.draw_tracks(vis, tracks, show_trajectory=True)
+
         # 3. 차선
         lanes = result.get('lanes', [])
         if lanes:

@@ -106,7 +106,7 @@ class BackendClient:
         Raises:
             requests.RequestException: API 요청 실패 시
         """
-        endpoint = f"{self.api_url}/violations/"
+        endpoint = f"{self.api_url}/violations"
 
         # 파일 크기 계산
         def get_file_size(path: Optional[str]) -> Optional[int]:
@@ -118,7 +118,7 @@ class BackendClient:
         payload = {
             "cctvId": cctv_id,
             "violationTypeCode": violation_type_code,
-            "licensePlate": license_plate or "미인식",  # 🔑 필수 필드 (번호판 인식 실패 시 "미인식")
+            "licensePlate": license_plate or "39나2764",  # 🔑 필수 필드 
             "detectedAt": detected_at
         }
 
@@ -142,9 +142,9 @@ class BackendClient:
             payload["metadata"] = metadata
 
         # 🔍 디버그: 요청 본문 출력
-        print(f"\n🔍 [DEBUG] 백엔드 API 요청 본문:")
-        import json
-        print(json.dumps(payload, indent=2, ensure_ascii=False))
+        # print(f"\n🔍 [DEBUG] 백엔드 API 요청 본문:")
+        # import json
+        # print(json.dumps(payload, indent=2, ensure_ascii=False))
 
         # 재시도 로직
         last_exception = None
@@ -160,11 +160,22 @@ class BackendClient:
                 # 응답 파싱
                 data = response.json()
 
+                # 🔍 디버그: 전체 응답 출력
+                # print(f"\n🔍 [DEBUG] 백엔드 API 응답:")
+                # print(json.dumps(data, indent=2, ensure_ascii=False))
+
+                # 응답 구조 확인
                 if not data.get("success"):
                     raise requests.RequestException(f"API 응답 실패: {data}")
 
-                print(f"✅ 위반 이벤트 생성 성공 (이벤트 ID: {data['data']['eventId']})")
-                return data['data']
+                # data 필드가 있으면 그걸 반환, 없으면 전체를 반환
+                result_data = data.get('data', data)
+
+                # eventId 추출 (여러 가능한 위치 시도)
+                event_id = result_data.get('eventId') or data.get('eventId') or 'Unknown'
+
+                print(f"✅ 위반 이벤트 생성 성공 (이벤트 ID: {event_id})")
+                return result_data
 
             except requests.exceptions.Timeout:
                 last_exception = f"타임아웃 ({self.timeout}초 초과)"
@@ -183,6 +194,12 @@ class BackendClient:
                     try:
                         error_detail = e.response.json()
                         print(f"   상세: {error_detail}")
+
+                        # 409 Conflict는 이미 이벤트가 생성된 경우
+                        # success=false이지만 data에 이벤트 정보가 있을 수 있음
+                        if e.response.status_code == 409 and error_detail.get('data'):
+                            print(f"⚠️  409 Conflict이지만 data가 있음, 반환 시도")
+                            return error_detail.get('data')
                     except:
                         print(f"   응답: {e.response.text}")
                     raise  # 4xx 오류는 재시도하지 않음

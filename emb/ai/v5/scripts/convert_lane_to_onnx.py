@@ -149,10 +149,10 @@ if __name__ == "__main__":
     BASE_DIR = Path(__file__).parent.parent
 
     # 변환할 모델 경로
-    PT_MODEL_PATH = BASE_DIR / "checkpoints" / "line_detect" / "lane_seg_epoch40.pt"
+    PT_MODEL_PATH = BASE_DIR / "checkpoints" / "license_plate_detect" / "kr_license_plate_detector.pt"
 
     # ONNX 출력 경로
-    ONNX_OUTPUT_PATH = BASE_DIR / "checkpoints" / "line_detect" / "lane_seg_epoch40.onnx"
+    ONNX_OUTPUT_PATH = BASE_DIR / "checkpoints" / "license_plate_detect" / "kr_license_plate_detector.onnx"
 
     # 입력 크기 (config와 동일하게)
     INPUT_HEIGHT = 360

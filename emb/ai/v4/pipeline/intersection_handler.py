@@ -41,7 +41,7 @@ class IntersectionHandler:
 
     def __init__(self,
                  fps: float = 15.0,
-                 dwell_time_threshold: float = 8.0,
+                 dwell_time_threshold: float = 3.0,
                  overlap_ratio_threshold: float = 0.3,
                  stopline_overlap_threshold: float = 0.1):
         """

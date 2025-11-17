@@ -1,5 +1,5 @@
 """
-프레임 버퍼: 위반 전후 5초 영상 생성을 위한 프레임 저장
+프레임 버퍼: 위반 전후 2초 영상 생성을 위한 프레임 저장
 """
 import numpy as np
 from collections import deque
@@ -10,11 +10,11 @@ import cv2
 class FrameBuffer:
     """
     순환 버퍼로 최근 N 프레임 유지
-    위반 발생 시 앞 5초 + 뒤 5초 = 총 10초 영상 생성
+    위반 발생 시 앞 2초 + 뒤 2초 = 총 4초 영상 생성
     """
-    
-    def __init__(self, 
-                 buffer_seconds: float = 5.0,
+
+    def __init__(self,
+                 buffer_seconds: float = 2.0,
                  fps: float = 15.0):
         """
         Args:
@@ -23,9 +23,9 @@ class FrameBuffer:
         """
         self.buffer_seconds = buffer_seconds
         self.fps = fps
-        self.buffer_size = int(buffer_seconds * fps)  # 75 프레임
+        self.buffer_size = int(buffer_seconds * fps)  # 30 프레임
         
-        # 버퍼 (최근 75 프레임)
+        # 버퍼 (최근 30 프레임)
         self.frames: deque = deque(maxlen=self.buffer_size)
         self.frame_indices: deque = deque(maxlen=self.buffer_size)
         
@@ -48,18 +48,18 @@ class FrameBuffer:
         self.frame_indices.append(frame_idx)
         self.current_frame_idx = frame_idx
     
-    def get_violation_clip(self, 
+    def get_violation_clip(self,
                           violation_frame_idx: int,
                           future_frames: Optional[List[Tuple[np.ndarray, int]]] = None) -> List[np.ndarray]:
         """
-        위반 프레임 기준 앞뒤 5초 클립 생성
-        
+        위반 프레임 기준 앞뒤 2초 클립 생성
+
         Args:
             violation_frame_idx: 위반 발생 프레임
             future_frames: 위반 후 수집할 프레임들 [(frame, idx), ...]
-        
+
         Returns:
-            clip_frames: 총 150 프레임 (앞 75 + 뒤 75)
+            clip_frames: 총 60 프레임 (앞 30 + 뒤 30)
         """
         clip_frames = []
         
@@ -69,7 +69,7 @@ class FrameBuffer:
             if idx <= violation_frame_idx:
                 past_frames.append(self.frames[i])
         
-        # 최근 75개만
+        # 최근 30개만
         past_frames = past_frames[-self.buffer_size:]
         
         # 2. 위반 프레임 찾기
@@ -90,7 +90,7 @@ class FrameBuffer:
                 if idx > violation_frame_idx:
                     future_frames_only.append(frame)
         
-        # 최대 75개만
+        # 최대 30개만
         future_frames_only = future_frames_only[:self.buffer_size]
         
         # 4. 결합
@@ -98,10 +98,10 @@ class FrameBuffer:
         
         return clip_frames
     
-    def get_frames_around(self, 
+    def get_frames_around(self,
                          center_frame_idx: int,
-                         before: int = 75,
-                         after: int = 75) -> List[np.ndarray]:
+                         before: int = 30,
+                         after: int = 30) -> List[np.ndarray]:
         """
         특정 프레임 주변 프레임 가져오기
         
@@ -143,7 +143,7 @@ class FutureFrameCollector:
     위반 발생 후 미래 프레임 수집
     """
     
-    def __init__(self, fps: float = 15.0, collect_seconds: float = 5.0):
+    def __init__(self, fps: float = 15.0, collect_seconds: float = 2.0):
         """
         Args:
             fps: 프레임 레이트
@@ -151,11 +151,14 @@ class FutureFrameCollector:
         """
         self.fps = fps
         self.collect_seconds = collect_seconds
-        self.collect_count = int(collect_seconds * fps)  # 75 프레임
+        self.collect_count = int(collect_seconds * fps)  # 30 프레임
         
         # 수집 중인 위반들
         self.active_collections: Dict[int, Dict] = {}  # violation_id -> 수집 상태
-        
+
+        # 완료된 수집들 (산출물 생성 전까지 보관)
+        self.completed_collections: Dict[int, Dict] = {}  # violation_id -> 완료된 수집
+
         self._violation_id_counter = 0
     
     def start_collection(self, violation_frame_idx: int) -> int:
@@ -199,39 +202,60 @@ class FutureFrameCollector:
                 # 목표 개수 달성
                 if len(collection['frames']) >= collection['target_count']:
                     completed.append(vid)
-        
-        # 완료된 수집 제거
+
+        # 완료된 수집을 completed_collections로 이동
         for vid in completed:
+            self.completed_collections[vid] = self.active_collections[vid]
             del self.active_collections[vid]
     
     def get_collection(self, violation_id: int) -> Optional[List[Tuple[np.ndarray, int]]]:
         """
         수집된 프레임 가져오기
-        
+
         Returns:
             frames: [(frame, frame_idx), ...] 또는 None
         """
-        if violation_id not in self.active_collections:
+        # 먼저 완료된 수집에서 찾기
+        if violation_id in self.completed_collections:
+            collection = self.completed_collections[violation_id]
+        elif violation_id in self.active_collections:
+            collection = self.active_collections[violation_id]
+        else:
             return None
-        
-        collection = self.active_collections[violation_id]
-        
+
         result = []
         for frame, idx in zip(collection['frames'], collection['frame_indices']):
             result.append((frame, idx))
-        
+
         return result
     
     def is_complete(self, violation_id: int) -> bool:
         """수집 완료 여부"""
-        if violation_id not in self.active_collections:
-            return False
-        
-        collection = self.active_collections[violation_id]
-        return len(collection['frames']) >= collection['target_count']
+        # 완료된 수집에 있으면 True
+        if violation_id in self.completed_collections:
+            return True
+
+        # 활성 수집에서 확인
+        if violation_id in self.active_collections:
+            collection = self.active_collections[violation_id]
+            return len(collection['frames']) >= collection['target_count']
+
+        return False
     
     def get_active_count(self) -> int:
         """활성 수집 개수"""
         return len(self.active_collections)
+
+    def remove_collection(self, violation_id: int):
+        """
+        완료된 수집 제거 (산출물 생성 후 호출)
+
+        Args:
+            violation_id: 제거할 수집 ID
+        """
+        if violation_id in self.completed_collections:
+            del self.completed_collections[violation_id]
+        elif violation_id in self.active_collections:
+            del self.active_collections[violation_id]
 
 

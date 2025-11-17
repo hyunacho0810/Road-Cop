@@ -35,14 +35,20 @@ class SceneClassifier:
     def classify(self, crosswalks: List[Dict]) -> str:
         """
         프레임에서 씬 분류
-        
+
         Args:
             crosswalks: 횡단보도 검출 결과
                 [{'bbox': [x1,y1,x2,y2], 'conf': 0.90}, ...]
-        
+
         Returns:
             scene_type: "intersection" or "normal_road"
         """
+        # 디버그: 횡단보도 개수 및 각도 출력
+        print(f"[Scene] crosswalk count = {len(crosswalks)}")
+        for i, cw in enumerate(crosswalks):
+            angle = self._compute_bbox_orientation(cw['bbox'])
+            print(f"  #{i} bbox={cw['bbox']}, angle={angle:.1f}")
+
         if len(crosswalks) < self.min_crosswalks:
             self.current_scene = "normal_road"
             self.intersection_zone = None
@@ -111,28 +117,38 @@ class SceneClassifier:
         group0 = [orientations[i] for i in range(len(labels)) if labels[i] == 0]
         group1 = [orientations[i] for i in range(len(labels)) if labels[i] == 1]
 
+        print(f"[Scene] 4+ crosswalks clustering: group0={len(group0)} items, group1={len(group1)} items")
+        print(f"[Scene]   group0 angles: {[f'{a:.1f}' for a in group0]}")
+        print(f"[Scene]   group1 angles: {[f'{a:.1f}' for a in group1]}")
+
         # 각 그룹이 최소 2개씩 있어야 함 (2개의 쌍)
         if len(group0) < 2 or len(group1) < 2:
+            print(f"[Scene] → Group size insufficient (need 2+ in each group)")
             return False
 
         # 그룹 내부 평행성 체크
-        for group in [group0, group1]:
+        for gid, group in enumerate([group0, group1]):
             angles = np.array(group)
             mean_angle = np.mean(angles)
             diffs = np.abs(angles - mean_angle)
 
             if np.any(diffs > self.parallel_threshold):
+                print(f"[Scene] → Group{gid} not parallel (max_diff={np.max(diffs):.1f})")
                 return False
 
         # 그룹 간 직교성 체크
         angle1 = centers[0]
         angle2 = centers[1]
+        group_angle_diff = abs(angle1 - angle2)
+        print(f"[Scene] → Groups perpendicular check: center0={angle1:.1f}, center1={angle2:.1f}, diff={group_angle_diff:.1f}")
 
         if not is_perpendicular(angle1, angle2, self.perpendicular_threshold):
+            print(f"[Scene] → Groups not perpendicular")
             return False
 
         # 교차로로 판단
         self.crosswalk_groups = [group0, group1]
+        print(f"[Scene] → Intersection detected (4+ crosswalks)")
         return True
 
     def _check_two_crosswalks_intersection(self, crosswalks: List[Dict]) -> bool:
@@ -157,11 +173,16 @@ class SceneClassifier:
 
         # 두 횡단보도가 직교하는지 확인
         angle1, angle2 = angles
+        # 디버그: 두 횡단보도 간 각도 차이 출력
+        print(f"[Scene] two-crosswalk angle diff = {abs(angle1-angle2):.1f}")
+
         if is_perpendicular(angle1, angle2, self.perpendicular_threshold):
             # 교차로로 판단 (각각을 별도 그룹으로)
             self.crosswalk_groups = [[angle1], [angle2]]
+            print(f"[Scene] → Intersection detected (perpendicular)")
             return True
 
+        print(f"[Scene] → Not perpendicular, classified as normal_road")
         return False
 
     def _check_three_crosswalks_intersection(self, crosswalks: List[Dict]) -> bool:
@@ -196,14 +217,21 @@ class SceneClassifier:
 
                 # i와 j가 평행한지 확인
                 angle_diff = abs(angle1 - angle2)
+                print(f"[Scene] three-crosswalk checking: #{i},{j} parallel (diff={angle_diff:.1f}), #{k} perpendicular to them")
+
                 if angle_diff <= self.parallel_threshold or angle_diff >= (180 - self.parallel_threshold):
                     # i와 j는 평행
                     # k가 i,j와 직교하는지 확인
+                    perp_diff = abs(angle1 - angle3)
+                    print(f"[Scene]   → #{i},{j} are parallel, checking #{k} perpendicular (diff={perp_diff:.1f})")
+
                     if is_perpendicular(angle1, angle3, self.perpendicular_threshold):
                         # 교차로로 판단
                         self.crosswalk_groups = [[angle1, angle2], [angle3]]
+                        print(f"[Scene]   → Intersection detected")
                         return True
 
+        print(f"[Scene] → No valid 3-crosswalk intersection pattern found")
         return False
 
     def _compute_bbox_orientation(self, bbox: List[float]) -> float:

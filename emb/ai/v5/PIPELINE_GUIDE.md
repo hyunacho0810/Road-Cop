@@ -204,7 +204,7 @@ vehicles, crosswalks, stoplines = yolo.detect(frame)
 **번호판 인식 프로세스**:
 1. 차량 확대 이미지에서 YOLO로 번호판 영역 검출
 2. 검출된 번호판 영역 crop
-3. EasyOCR로 번호판 문자 인식
+3. CRNN 기반 커스텀 OCR 모델로 번호판 문자 인식
 4. 번호판 이미지 저장 + JSON에 번호 기록
 
 ---

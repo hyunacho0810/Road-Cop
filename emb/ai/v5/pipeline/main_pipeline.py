@@ -105,8 +105,8 @@ class RoadCopPipeline:
         
         # 7. 프레임 버퍼 & 산출물 생성기
         print("\n[7/8] 프레임 버퍼 & 산출물 생성기 초기화...")
-        self.frame_buffer = FrameBuffer(buffer_seconds=5.0, fps=self.fps)
-        self.future_collector = FutureFrameCollector(fps=self.fps, collect_seconds=5.0)
+        self.frame_buffer = FrameBuffer(buffer_seconds=2.0, fps=self.fps)
+        self.future_collector = FutureFrameCollector(fps=self.fps, collect_seconds=2.0)
         self.output_generator = OutputGenerator(
             output_dir="outputs/violations",
             fps=self.fps,
@@ -296,7 +296,7 @@ class RoadCopPipeline:
                 # 미래 프레임 가져오기
                 future_frames = self.future_collector.get_collection(violation_id)
                 
-                # 클립 생성 (앞 5초 + 뒤 5초)
+                # 클립 생성 (앞 2초 + 뒤 2초)
                 violation_frame_idx = info['violation']['frame_idx']
                 clip_frames = self.frame_buffer.get_violation_clip(
                     violation_frame_idx,
@@ -315,12 +315,14 @@ class RoadCopPipeline:
                 print(f"  - 이미지: {output_paths.get('violation_image')}")
                 print(f"  - 영상: {output_paths.get('video_clip')}")
                 print(f"  - JSON: {output_paths.get('json')}")
-                
+
                 completed_ids.append(violation_id)
-        
+
         # 완료된 것 제거
         for vid in completed_ids:
             del self.pending_outputs[vid]
+            # 완료된 수집도 제거 (메모리 절약)
+            self.future_collector.remove_collection(vid)
     
     def process_images(self, image_dir: str) -> Dict:
         """이미지 시퀀스 처리 (test_data용)"""

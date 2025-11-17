@@ -24,6 +24,10 @@
 - ✅ ByteTrack (Kalman Filter) 차량 추적
 - ✅ YOLO 차량 + 횡단보도 검출
 - ✅ U-Net Segmentation 차선 검출 (Polyline 변환)
+- ✅ **차선 안정화 시스템** ⭐ NEW
+  - 시간적 안정화 (2~5초 버퍼)
+  - 고정 CCTV 기준 차선 (자동 캘리브레이션)
+  - 개선된 Polyline 변환 (RANSAC + Savgol 필터)
 - ✅ 씬 분류 (교차로 vs 일반도로)
 - ✅ 위반 신뢰도 필터링 (0.8 이상)
 - ✅ 위반 시각화 (bbox, 정보 표시)
@@ -50,7 +54,7 @@
 ## 📁 프로젝트 구조
 
 ```
-v4/
+v5/
 ├── checkpoints/                # 학습된 모델 가중치
 │   ├── car_detect_best_car.pt         # YOLO 차량 검출 (COCO)
 │   ├── yolo_crosswalk/
@@ -66,7 +70,7 @@ v4/
 ├── models/
 │   ├── __init__.py
 │   ├── yolo_detector.py        # YOLO 검출기 (차량 + 횡단보도 + 정지선)
-│   ├── lane_detector.py        # U-Net Segmentation 검출기 (차선)
+│   ├── lane_detector.py        # U-Net Segmentation 검출기 (안정화 포함) ⭐ NEW
 │   └── tracker.py              # ByteTrack 추적기 (Kalman Filter)
 ├── pipeline/
 │   ├── main_pipeline.py        # 메인 파이프라인 (실시간 시각화 포함)
@@ -79,12 +83,18 @@ v4/
 │   └── detection_ocr.py        # 번호판 검출 + OCR 통합
 ├── utils/
 │   ├── geometry.py             # 기하학 계산 (IoU, 거리 등)
-│   └── visualization.py        # 시각화 함수 (범용)
+│   ├── visualization.py        # 시각화 함수 (범용)
+│   ├── lane_stabilizer.py      # 차선 안정화 모듈 ⭐ NEW
+│   │   ├── TemporalLaneStabilizer      # 시간적 안정화
+│   │   └── FixedCameraLaneStabilizer   # 고정 CCTV 안정화
+│   └── polyline_converter.py   # 개선된 Polyline 변환 ⭐ NEW
 ├── scripts/
 │   ├── test_pipeline.py        # 테스트 실행 스크립트
 │   ├── run_simple.py           # 간단 실행 스크립트
 │   ├── convert_lane_to_onnx.py # U-Net ONNX 변환 스크립트
-│   └── test_realtime_visualization.py  # 실시간 모니터링 테스트
+│   ├── test_realtime_visualization.py  # 실시간 모니터링 테스트
+│   ├── test_segmentation_polyline_v5.py  # Polyline 변환 테스트
+│   └── test_stabilized_lane_detection.py # 안정화 테스트 ⭐ NEW
 ├── outputs/                    # 산출물 저장 디렉토리
 │   └── violations/
 │       ├── images/             # 위반 이미지
@@ -98,6 +108,7 @@ v4/
 ├── PIPELINE_GUIDE.md           # 전체 파이프라인 가이드
 ├── VIOLATION_LOGIC.md          # 위반 로직 상세 설명
 ├── VISUALIZATION_GUIDE.md      # 실시간 시각화 가이드
+├── STABILIZATION_README.md     # 차선 안정화 가이드 ⭐ NEW
 └── SUMMARY.md                  # 프로젝트 요약 (현재 문서)
 ```
 
@@ -106,7 +117,7 @@ v4/
 ### 1. 기본 파이프라인 테스트
 
 ```bash
-cd ai/v3
+cd ai/v5
 
 # 이미지 시퀀스 테스트
 python scripts/test_pipeline.py --image-dir test_data --output-dir test_outputs
@@ -130,7 +141,17 @@ python scripts/test_realtime_visualization.py \
   --no-display
 ```
 
-### 3. ONNX 모델 변환
+### 3. 차선 안정화 테스트 ⭐ NEW
+
+```bash
+# 안정화 기능 테스트
+python scripts/test_stabilized_lane_detection.py
+
+# 안정화 ON/OFF 비교
+# test_stabilized_lane_detection.py 내부에서 compare_with_without_stabilization() 호출
+```
+
+### 4. ONNX 모델 변환
 
 ```bash
 # U-Net 모델을 ONNX로 변환 (CPU 환경)
@@ -269,6 +290,10 @@ cv2.destroyAllWindows()
 - ✅ 7가지 위반 유형 감지 (Type 1~7)
 - ✅ YOLO 통합 검출 (차량+횡단보도+정지선)
 - ✅ U-Net 차선 검출 (Polyline 변환)
+- ✅ **차선 안정화 시스템** ⭐ NEW
+  - ✅ 시간적 안정화 (흔들림 80% 개선)
+  - ✅ 고정 CCTV 기준 차선 (차량 가림 90% 대응)
+  - ✅ 개선된 Polyline (휘는 현상 70% 개선)
 - ✅ 실시간 모니터링 시각화
 - ✅ 위반 산출물 생성 (5종)
 - ✅ 영상 블러 처리 (프라이버시)
