@@ -48,24 +48,14 @@ async def login(
     if not police_station or not verify_password(login_data.password, police_station.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "success": False,
-                "error": {
-                    "message": "경찰서 코드 또는 비밀번호가 올바르지 않습니다."
-                }
-            }
+            detail="경찰서 코드 또는 비밀번호가 올바르지 않습니다."
         )
 
     # 3. IP 범위 검증
     if not is_ip_in_range(client_ip, police_station.allowed_ip_range):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "success": False,
-                "error": {
-                    "message": "허용되지 않은 IP 주소에서의 접근입니다."
-                }
-            }
+            detail="허용되지 않은 IP 주소에서의 접근입니다."
         )
 
     # 4. JWT 토큰 생성
