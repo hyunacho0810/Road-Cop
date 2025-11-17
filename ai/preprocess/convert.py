@@ -7,8 +7,8 @@ from pathlib import Path
 # --------------------
 # 기본 경로 설정
 # --------------------
-IMAGE_ROOT = Path(r"D:\yolo_data\rccar")  # 원본 이미지 전체 폴더
-JSON_FILE = Path(r"C:\Users\SSAFY\Downloads\rrr.json")  # COCO 형식 라벨 파일
+IMAGE_ROOT = Path(r"D:\yolo_data\real_ccar")  # 원본 이미지 전체 폴더
+JSON_FILE = Path(r"C:\Users\SSAFY\Downloads\real_car.json")  # COCO 형식 라벨 파일
 
 # crosswalk / stopline 출력 경로 (train만 사용)
 CROSSWALK_TRAIN_ROOT = Path(r"D:\yolo_data\crosswalk_split\train")
