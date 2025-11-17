@@ -127,7 +127,7 @@ async def create_violation_event(
 
     violation_id = violation_event.id
     # 9. S3 경로 생성
-    date_path = (detected_time + timedelta(hours=9)).strftime('%Y/%m/%d')
+    date_path = (detected_time + timedelta(days=30)).strftime('%Y/%m/%d')
     file_path_head = f"{date_path}/violation_{violation_id}"
 
     video_key = f"{file_path_head}_video.mp4"
