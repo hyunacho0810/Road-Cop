@@ -17,6 +17,8 @@ from app.database import get_db
 from app.models import PoliceStation, VideoQR
 from app.utils.redis_utils import is_token_blacklisted
 
+from app.utils.redis_utils import blacklist_token
+
 load_dotenv()
 
 # 비밀번호 해싱 설정
@@ -65,13 +67,15 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None) -
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
 
-def create_refresh_token(data: dict) -> str:
+def create_refresh_token(data: dict, current_access_token: Optional[str] = None) -> str:
     """JWT 리프레시 토큰 생성"""
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + timedelta(hours=REFRESH_TOKEN_EXPIRE_HOURS)
     to_encode.update({
         "exp": expire,
-        "type": "refresh"
+        "type": "refresh",
+        # Add the current access token to the refresh token payload
+        "old_access_token": current_access_token
     })
     return jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
 
@@ -133,6 +137,12 @@ def verify_refresh_token(token: str) -> Optional[Dict]:
         # 리프레시 토큰인지 확인
         if payload.get("type") != "refresh":
           return None
+
+        # Retrieve the old access token from the payload
+        old_access_token = payload.get("old_access_token")
+        if old_access_token:
+            # Blacklist the old access token
+            blacklist_token(old_access_token, expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60)
 
         return payload
     except ExpiredSignatureError:
