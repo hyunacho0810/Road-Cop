@@ -55,6 +55,7 @@ with engine.begin() as conn:
     # -----------------------------
     # 1) police_station
     # -----------------------------
+    jinju_id = 0
     with open("cctv_mapping/police_station_with_code.csv", "r", encoding="utf-8") as police_raw:
         lines = csv.reader(police_raw)
         header = next(lines)
@@ -71,9 +72,9 @@ with engine.begin() as conn:
 
             if station_row is None:
                 final_code = "RC-" + code + "-" + ran
-                # 디버깅용 서울 강남 경찰서 정보 출력
-                if station_name == "서울 강남 경찰서":
-                    print(f"서울 강남 경찰서 ID/PW: {final_code}")
+                # 디버깅용 진주 경찰서 정보 출력
+                if station_name == "진주 경찰서":
+                    print(f"진주 경찰서 ID/PW: {final_code}")
 
                 res = conn.execute(
                     insert(police_station).values(
@@ -89,6 +90,9 @@ with engine.begin() as conn:
                 station_id = res.scalar_one()
             else:
                 station_id = station_row.id
+
+            if station_name == "진주 경찰서":
+                jinju_id = station_id
 
     # --------------------------------
     # 2) violation_type
@@ -163,6 +167,10 @@ with engine.begin() as conn:
             ).first()
 
             if row is None:
+                active = True
+                if department_row.id == jinju_id or department_row.id == 245:
+                    if cctv_name[0] == "[":
+                        active = False
                 r = conn.execute(
                     insert(cctv).values(
                         station_fk=department_row.id,
@@ -170,7 +178,7 @@ with engine.begin() as conn:
                         external_url=url,
                         x_coord=x_coord,
                         y_coord=y_coord,
-                        is_active=True,
+                        is_active=active,
                     ).returning(cctv.c.id)
                 )
                 cid = r.scalar_one()
@@ -188,6 +196,29 @@ with engine.begin() as conn:
                     last_heartbeat=token_data["issued_at"]
                 )
             )
+
+    # AI CCTV 추가 (진주 경찰서)
+    if jinju_id == 0:
+        jinju_id = 245
+    ai_cctv = conn.execute(
+        insert(cctv).values(
+            station_fk=jinju_id,
+            cctv_name="AI CCTV - 남강전화국 사거리",
+            x_coord=128.117218,
+            y_coord=35.184327,
+            is_active=True,
+        ).returning(cctv.c.id)
+    )
+    ai_id = ai_cctv.scalar_one()
+    ai_token_data = create_cctv_token(ai_id, jinju_id)
+    conn.execute(
+        update(cctv).where(cctv.c.id == ai_id).values(
+            device_token=ai_token_data["token"],
+            token_issued_at=ai_token_data["issued_at"],
+            last_heartbeat=ai_token_data["issued_at"]
+        )
+    )
+
     # ----------------------------------------
     # 5) violation_event: 5건 (E1,E2,E4 → notice 대상 / E3,E5 → 미생성)
     # ----------------------------------------
@@ -195,11 +226,11 @@ with engine.begin() as conn:
     detected_now = datetime.now(timezone.utc)
     ev_defs = [
         # tag,     code,  cctv_id, plate,   detected_at offset (days)
-        ("E1", "SOLID_LINE_CHANGE", 10818, "12가3456", detected_now - timedelta(days=2)),
-        ("E2", "LANE_CROSSING", 10818, "34나5678", detected_now - timedelta(days=1)),
-        ("E3", "LANE_CROSSING", 11095, "56다7890", detected_now - timedelta(days=0)),
-        ("E4", "DOUBLE_LANE_CHANGE", 11095, "78라1234", detected_now - timedelta(days=0)),
-        ("E5", "CENTER_LINE", 11095, "90마5678", detected_now - timedelta(days=0)),
+        ("E1", "SOLID_LINE_CHANGE", 491, "12가3456", detected_now - timedelta(days=2)),
+        ("E2", "LANE_CROSSING", 491, "34나5678", detected_now - timedelta(days=1)),
+        ("E3", "LANE_CROSSING", 491, "56다7890", detected_now - timedelta(days=0)),
+        ("E4", "DOUBLE_LANE_CHANGE", 491, "78라1234", detected_now - timedelta(days=0)),
+        ("E5", "STOP_LINE", 491, "90마5678", detected_now - timedelta(days=0)),
     ]
     tag_to_event_id: Dict[str, int] = {}
     for tag, vt_code, cctv_id, plate, detected_at in ev_defs:
