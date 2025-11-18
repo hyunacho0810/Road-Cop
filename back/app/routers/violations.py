@@ -16,7 +16,7 @@ from app.utils.timebox import today_range
 from app.utils.redis_utils import invalidate_station_snapshot
 
 from app.database import get_db
-from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
+from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR, CarInfo
 from app.utils.auth_utils import verify_cctv_token
 from app.utils.violation_utils import verify_device_token, generate_notice_number, device_token_header
 from app.schemas.violation import (
@@ -26,8 +26,6 @@ from app.schemas.violation import (
     UploadUrls,
     UploadUrlInfo,
     ViolationInfo,
-    CompleteUploadResponse,
-    CompleteUploadData,
     SearchViolationResponse,
     SearchViolationData,
     CctvViolationData,
@@ -395,7 +393,7 @@ def get_cctv_violations(
             violation_code=r.v_code,
             car_number=r.plate,
             violation_name=r.v_name,
-            detected_at=r.detected_at,
+            detected_at=r.detected_at.replace(tzinfo=timezone.utc).isoformat(),
         )
         for r in rows
     ]
@@ -535,10 +533,83 @@ def get_violation_details(
             car_number=violation_event.license_plate,
             code=violation_type.code,
             violation_name=violation_type.violation_name,
-            detected_at=violation_event.detected_at,
+            detected_at=violation_event.detected_at.replace(tzinfo=timezone.utc).isoformat(),
             law=violation_type.law,
             notice_number=notice_number,
             media_files=media,
         )
     )
+@router.post(
+    "",
+    status_code=201,
+    response_model=CreateViolationResponse,
+    responses={
+        403: {"model": ErrorResponse, "description": "토큰 불일치"},
+        404: {"model": ErrorResponse, "description": "CCTV 없음 또는 위반 유형 없음"},
+        409: {"model": ErrorResponse, "description": "중복 이벤트"},
+        413: {"model": ErrorResponse, "description": "파일 크기 초과"}
+    }
+)
+@router.put(
+    "/{violationId:int}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **COMMON_RESPONSES,
+        400: {"model": ErrorResponse, "description": "업로드 중이 아닌 이벤트 또는 S3 파일 없음"},
+        404: {"model": ErrorResponse, "description": "CCTV 또는 이벤트 없음"}
+    }
+)
+async def complete_upload(
+        violationId: int = Path(..., description="Violation ID"),
+        payload: dict = Depends(verify_device_token),
+        db: Session = Depends(get_db)
+):
+    # 1. 디바이스 토큰 검증
+    cctv_id = payload["cctv_id"]
+    cctv = db.get(CCTV, cctv_id)
+    if not cctv:
+        raise HTTPException(status_code=404, detail="요청한 CCTV를 찾을 수 없습니다.")
 
+    # 이벤트 조회
+    event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
+    if not event or event.cctv_fk != cctv_id:
+        raise HTTPException(status_code=404, detail="요청한 이벤트를 찾을 수 없습니다.")
+
+    if event.status != "PENDING":
+        raise HTTPException(status_code=400, detail="이미 업로드 처리 완료된 이벤트입니다.")
+
+    # 상태 업데이트
+    now_utc = datetime.now(timezone.utc)
+    event.status = "SUCCEED"
+    event.updated_at = now_utc
+
+    # 차량번호 DB에 존재하는지 확인
+    car = db.query(CarInfo).filter(CarInfo.id == event.license_plate).first()
+    if not car:
+        db.add(CarInfo(id=event.license_plate))
+
+    # Notice 생성
+    notice_number = generate_notice_number(event.type_fk, now_utc, db)
+    notice = Notice(
+        violation_fk=event.id,
+        station_fk=cctv.station_fk,
+        car_fk=event.license_plate,
+        notice_number=notice_number,
+        due_date=now_utc + timedelta(days=30),
+        created_at=now_utc,
+        expires_at=now_utc + timedelta(days=30),
+    )
+    db.add(notice)
+    db.commit()
+    db.refresh(notice)
+
+    # Video QR 생성
+    qr_row = generate_qr_token()
+    qr = VideoQR(
+        qr_token=qr_row["qr_token"],
+        notice_fk=notice.id,
+        expires_at=qr_row["expires_at"],
+        created_at=qr_row["created_at"]
+    )
+    db.add(qr)
+    db.commit()
