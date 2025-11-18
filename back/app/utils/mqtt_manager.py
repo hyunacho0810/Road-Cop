@@ -3,8 +3,10 @@ import os
 from fastapi_mqtt import FastMQTT, MQTTConfig
 from gmqtt.mqtt.constants import MQTTv311
 from dotenv import load_dotenv
+import logging
 
 load_dotenv()
+logger = logging.getLogger("uvicorn.error")
 
 # MQTT 설정
 mqtt_config = MQTTConfig(
@@ -22,6 +24,11 @@ mqtt_config = MQTTConfig(
     # QoS 기본값
     qos=1
 )
+
+logger.info(
+    f"🟡 MQTT 설정: host={mqtt_config.host}, port={mqtt_config.port}, user={mqtt_config.username}"
+)
+
 
 # FastMQTT 인스턴스 생성 (싱글톤처럼 동작)
 mqtt_client = FastMQTT(config=mqtt_config)
