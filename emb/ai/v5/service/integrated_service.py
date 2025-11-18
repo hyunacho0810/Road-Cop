@@ -14,6 +14,9 @@ from typing import Optional, Dict, List
 from dataclasses import dataclass
 from pathlib import Path
 
+# 🔧 디버그 모드 설정 (환경 변수 ROADCOP_DEBUG=true로 활성화)
+DEBUG_MODE = os.getenv("ROADCOP_DEBUG", "false").lower() == "true"
+
 # 캡처 모듈
 from emb.src.camera.base_capture import BaseCapture
 from emb.src.camera.hls_capture import HlsCapture
@@ -215,9 +218,9 @@ class CameraProcessor:
 
             # 🔍 프레임 카운트 증가
             frame_count += 1
-            
-            # 🔍 디버깅: 10프레임마다만 상세 로그 (1, 2, 3, 11, 21, 31, ...)
-            debug_detail = (frame_count % 10 == 1) or (frame_count <= 3)
+
+            # 🔍 디버깅: DEBUG_MODE일 때만 10프레임마다 상세 로그
+            debug_detail = DEBUG_MODE and ((frame_count % 10 == 1) or (frame_count <= 3))
             
             # 🔍 디버깅 로그 - 프레임 처리 시작
             if debug_detail:
@@ -347,8 +350,8 @@ class CameraProcessor:
                             else:
                                 print(f"      - First track attrs: {[attr for attr in dir(first_track) if not attr.startswith('_')]}")
                     
-                    # 디버그용 프레임 저장 (처음 5프레임만) + 시간 측정
-                    if frame_count <= 5:
+                    # 디버그용 프레임 저장 (DEBUG_MODE일 때만, 처음 5프레임만)
+                    if DEBUG_MODE and frame_count <= 5:
                         debug_path = f"/tmp/debug_{self.config.camera_id}_frame_{frame_count:04d}.jpg"
                         t_dbg = time.time()
                         cv2.imwrite(debug_path, vis)
@@ -585,6 +588,7 @@ class CameraProcessor:
         try:
             # MQTT 위반 감지 알림
             if self.mqtt_client:
+                print(f"[{self.config.camera_id}] 📤 MQTT 위반 감지 메시지 발행 중...")
                 self.mqtt_client.publish_detected({
                     "site_id": self.config.site_id,
                     "camera_id": self.config.camera_id,
@@ -592,6 +596,8 @@ class CameraProcessor:
                     "track_id": v["track_id"],
                     "confidence": v["confidence"],
                 })
+            else:
+                print(f"[{self.config.camera_id}] ⚠️ MQTT 클라이언트 없음 - 메시지 발행 불가")
 
             # S3 업로드
             if self.enable_s3_upload:
@@ -739,14 +745,15 @@ class CameraProcessor:
                     error_msg = result.get('error', 'Unknown error')
                     print(f"[{self.config.camera_id}] ❌ {file_type} 업로드 실패: {Path(file_path).name} - {error_msg}")
 
-            # MQTT 업로드 완료 알림
-            if self.mqtt_client:
-                self.mqtt_client.publish_uploaded({
-                    "site_id": self.config.site_id,
-                    "camera_id": self.config.camera_id,
-                    "event_id": event_id,
-                    "upload_results": upload_results,
-                })
+            # 백엔드 API: 업로드 완료 상태 변경 (MQTT 대체)
+            if self.backend_client and event_id:
+                try:
+                    print(f"[{self.config.camera_id}] 📤 백엔드 API: 업로드 완료 상태 변경 중...")
+                    self.backend_client.complete_violation_upload(violation_id=event_id)
+                except Exception as e:
+                    print(f"[{self.config.camera_id}] ⚠️  업로드 완료 상태 변경 실패: {e}")
+            else:
+                print(f"[{self.config.camera_id}] ⚠️ 백엔드 클라이언트 없음 또는 event_id 없음 - 상태 변경 불가")
 
             print(f"[{self.config.camera_id}] 🎉 업로드 완료 (성공: {sum(upload_results.values())}/{len(upload_results)})")
 
@@ -879,10 +886,14 @@ class RoadCopIntegratedService:
         if self.enable_mqtt:
             try:
                 self.mqtt_client = MQTTClient()
-                self.mqtt_client.connect()
-                print("✓ MQTT 연결 성공")
-            except:
-                print("⚠️ MQTT 연결 실패")
+                connected = self.mqtt_client.connect()
+                if connected:
+                    print("✓ MQTT 연결 성공")
+                else:
+                    print("⚠️ MQTT 연결 실패 - 브로커에 접근할 수 없습니다")
+                    self.mqtt_client = None
+            except Exception as e:
+                print(f"⚠️ MQTT 연결 실패: {e}")
                 self.mqtt_client = None
 
         # S3

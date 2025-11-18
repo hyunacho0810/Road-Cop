@@ -4,19 +4,18 @@
 import cv2
 import numpy as np
 from typing import List, Dict, Tuple, Optional
-from PIL import ImageFont, ImageDraw, Image
 
 
 class Visualizer:
     """
     결과 시각화
     """
-    
+
     def __init__(self, font_path: Optional[str] = None):
         """초기화
 
         Args:
-            font_path: 한글 폰트 경로 (기본: None, 시스템 폰트 사용)
+            font_path: 사용하지 않음 (하위 호환성 유지)
         """
         # 색상 정의 (BGR)
         self.colors = {
@@ -31,65 +30,6 @@ class Visualizer:
         self.font = cv2.FONT_HERSHEY_SIMPLEX
         self.font_scale = 0.6
         self.thickness = 2
-
-        # PIL 한글 폰트 설정
-        try:
-            if font_path:
-                self.pil_font = ImageFont.truetype(font_path, 20)
-            else:
-                # Windows 기본 한글 폰트
-                try:
-                    self.pil_font = ImageFont.truetype("malgun.ttf", 20)
-                except:
-                    # Linux 나눔고딕
-                    try:
-                        self.pil_font = ImageFont.truetype("/usr/share/fonts/truetype/nanum/NanumGothic.ttf", 20)
-                    except:
-                        # 폰트를 찾을 수 없으면 기본 폰트
-                        self.pil_font = ImageFont.load_default()
-        except Exception as e:
-            print(f"Warning: Could not load Korean font: {e}")
-            self.pil_font = ImageFont.load_default()
-
-    def _put_korean_text(self,
-                         img: np.ndarray,
-                         text: str,
-                         position: Tuple[int, int],
-                         font_size: int = 20,
-                         color: Tuple[int, int, int] = (255, 255, 255)) -> np.ndarray:
-        """
-        한글 텍스트를 이미지에 그리기 (PIL 사용)
-
-        Args:
-            img: OpenCV 이미지 (BGR)
-            text: 표시할 텍스트
-            position: (x, y) 위치
-            font_size: 폰트 크기
-            color: BGR 색상
-
-        Returns:
-            텍스트가 그려진 이미지
-        """
-        # OpenCV 이미지를 PIL 이미지로 변환 (BGR -> RGB)
-        img_pil = Image.fromarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
-        draw = ImageDraw.Draw(img_pil)
-
-        # 폰트 크기 조정
-        try:
-            font = ImageFont.truetype(self.pil_font.path, font_size) if hasattr(self.pil_font, 'path') else self.pil_font
-        except:
-            font = self.pil_font
-
-        # BGR -> RGB 색상 변환
-        rgb_color = (color[2], color[1], color[0])
-
-        # 텍스트 그리기
-        draw.text(position, text, font=font, fill=rgb_color)
-
-        # PIL 이미지를 OpenCV 이미지로 변환 (RGB -> BGR)
-        img_cv = cv2.cvtColor(np.array(img_pil), cv2.COLOR_RGB2BGR)
-
-        return img_cv
 
     def draw_detections(self,
                        frame: np.ndarray,
@@ -133,39 +73,7 @@ class Visualizer:
         
         return vis
     
-    def draw_tracks(self,
-                   frame: np.ndarray,
-                   tracks: List[Dict],
-                   show_trajectory: bool = True) -> np.ndarray:
-        """
-        추적 결과 그리기
-
-        Args:
-            frame: 입력 프레임
-            tracks: 추적 결과
-            show_trajectory: 궤적 표시 여부 (사용 안 함)
-
-        Returns:
-            vis_frame: 시각화된 프레임
-        """
-        vis = frame.copy()
-
-        for track in tracks:
-            track_id = track['track_id']
-            bbox = track['bbox']
-
-            x1, y1, x2, y2 = [int(v) for v in bbox]
-
-            # bbox
-            cv2.rectangle(vis, (x1, y1), (x2, y2), self.colors['track_id'], 2)
-
-            # Track ID with type (type1, type2, etc.)
-            label = f"type{track_id}"
-            cv2.putText(vis, label, (x1, y1 - 5),
-                       self.font, self.font_scale, self.colors['track_id'], self.thickness)
-
-        return vis
-    
+    # draw_tracks 메서드 제거됨 (추적 결과 시각화 불필요)
     # draw_lanes 메서드 제거됨 (차선 시각화 불필요)
     
     def draw_violations(self,
@@ -185,20 +93,11 @@ class Visualizer:
 
         for viol in violations:
             bbox = viol['bbox']
-            vtype = viol['violation_type']
 
             x1, y1, x2, y2 = [int(v) for v in bbox]
 
-            # 빨간 bbox
+            # 빨간 bbox만 표시 (위반 타입 텍스트 제거)
             cv2.rectangle(vis, (x1, y1), (x2, y2), self.colors['violation'], 3)
-
-            # 위반 타입 영어로 표시 (type1, type2 등)
-            vtype_int = int(vtype)
-            label = f"type{vtype_int}"
-
-            # 영어 텍스트
-            cv2.putText(vis, label, (x1, y1 - 5),
-                       self.font, self.font_scale, self.colors['violation'], self.thickness)
 
         return vis
     
@@ -265,19 +164,12 @@ class Visualizer:
         
         vis = self.draw_scene_info(vis, scene_type, intersection_zone)
 
-        # 2. 추적 (주석 처리 - 위반 차량만 시각화)
-        # tracks = result.get('tracks', [])
-        # if tracks:
-        #     vis = self.draw_tracks(vis, tracks, show_trajectory=True)
-
-        # 3. 차선 시각화 제거됨
-
-        # 4. 위반
+        # 2. 위반
         violations = result.get('violations', [])
         if violations:
             vis = self.draw_violations(vis, violations)
-        
-        # 5. 프레임 정보
+
+        # 3. 프레임 정보
         frame_idx = result.get('frame_idx', 0)
         cv2.putText(vis, f"Frame: {frame_idx}", (10, 60),
                    self.font, 0.6, self.colors['text'], 2)

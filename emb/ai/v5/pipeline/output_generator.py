@@ -32,7 +32,7 @@ class OutputGenerator:
                  fps: float = 15.0,
                  license_plate_model_path: str = None,
                  device: str = 'cuda',
-                 plate_conf_threshold: float = 0.25):
+                 plate_conf_threshold: float = 0.1):
         """
         Args:
             output_dir: 출력 디렉토리
@@ -138,12 +138,12 @@ class OutputGenerator:
                              bbox: List[float],
                              prefix: str) -> Path:
         """
-        1. 위반 순간 이미지 저장 (위반 차량 외 블러 처리)
+        1. 위반 순간 이미지 저장 (선명한 원본에 빨간 bbox 표시)
         """
-        # 전체 프레임 블러 처리
-        blurred = cv2.GaussianBlur(frame, (51, 51), 0)
+        # 원본 프레임 복사
+        result = frame.copy()
 
-        # 위반 차량 영역만 원본 복원
+        # bbox 좌표 정수 변환
         x1, y1, x2, y2 = [int(v) for v in bbox]
 
         # 경계 체크
@@ -153,15 +153,12 @@ class OutputGenerator:
         x2 = min(w, x2)
         y2 = min(h, y2)
 
-        # 위반 차량 영역만 원본으로 복사
-        blurred[y1:y2, x1:x2] = frame[y1:y2, x1:x2]
-
         # 위반 차량에 빨간 bbox 그리기
-        cv2.rectangle(blurred, (x1, y1), (x2, y2), (0, 0, 255), 3)
+        cv2.rectangle(result, (x1, y1), (x2, y2), (0, 0, 255), 3)
 
         # 저장
         output_path = self.output_dir / "images" / f"{prefix}_violation.jpg"
-        cv2.imwrite(str(output_path), blurred)
+        cv2.imwrite(str(output_path), result)
 
         return output_path
     
@@ -236,17 +233,23 @@ class OutputGenerator:
         3. 차량 확대 + 동승자 마스킹 (왼쪽 위 1/4 흰색)
         """
         x1, y1, x2, y2 = [int(v) for v in bbox]
-        
-        # 경계 체크
+
+        # 🔑 bbox 확장: 더 선명한 차량 이미지를 위해 주변 영역 포함 (50% 패딩)
         h, w = frame.shape[:2]
-        x1 = max(0, x1)
-        y1 = max(0, y1)
-        x2 = min(w, x2)
-        y2 = min(h, y2)
-        
-        # 차량 영역 crop
-        vehicle_crop = frame[y1:y2, x1:x2].copy()
-        
+        bbox_w = x2 - x1
+        bbox_h = y2 - y1
+
+        pad_w = int(bbox_w * 0.5)  # 좌우 50% 확장
+        pad_h = int(bbox_h * 0.5)  # 상하 50% 확장
+
+        x1_expanded = max(0, x1 - pad_w)
+        y1_expanded = max(0, y1 - pad_h)
+        x2_expanded = min(w, x2 + pad_w)
+        y2_expanded = min(h, y2 + pad_h)
+
+        # 확장된 차량 영역 crop
+        vehicle_crop = frame[y1_expanded:y2_expanded, x1_expanded:x2_expanded].copy()
+
         if vehicle_crop.size == 0:
             print("⚠️  차량 영역이 비어있습니다")
             return None
@@ -276,19 +279,27 @@ class OutputGenerator:
         """
         x1, y1, x2, y2 = [int(v) for v in bbox]
 
-        # 경계 체크
+        # 🔑 bbox 확장: 번호판 검출을 위해 차량 주변 영역도 포함 (50% 패딩)
         h, w = frame.shape[:2]
-        x1 = max(0, x1)
-        y1 = max(0, y1)
-        x2 = min(w, x2)
-        y2 = min(h, y2)
+        bbox_w = x2 - x1
+        bbox_h = y2 - y1
 
-        # 차량 영역 crop
-        vehicle_crop = frame[y1:y2, x1:x2]
+        pad_w = int(bbox_w * 0.5)  # 좌우 50% 확장
+        pad_h = int(bbox_h * 0.5)  # 상하 50% 확장
+
+        x1_expanded = max(0, x1 - pad_w)
+        y1_expanded = max(0, y1 - pad_h)
+        x2_expanded = min(w, x2 + pad_w)
+        y2_expanded = min(h, y2 + pad_h)
+
+        # 확장된 차량 영역 crop (더 선명함)
+        vehicle_crop = frame[y1_expanded:y2_expanded, x1_expanded:x2_expanded]
 
         if vehicle_crop.size == 0:
             print("  ⚠️  차량 영역이 비어있습니다")
             return None, None
+
+        print(f"  📐 차량 crop 크기: {vehicle_crop.shape[1]}x{vehicle_crop.shape[0]} (원본 bbox 대비 확장됨)")
 
         plate_crop = None
         plate_number = None
@@ -296,7 +307,7 @@ class OutputGenerator:
         # YOLO 번호판 검출 사용
         if self.plate_detector is not None:
             try:
-                # 차량 확대 이미지에서 번호판 검출 + OCR
+                # 확장된 차량 이미지에서 번호판 검출 + OCR
                 plates = self.plate_detector.detect(vehicle_crop)
 
                 if plates:

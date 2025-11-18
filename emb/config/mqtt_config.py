@@ -19,7 +19,7 @@ SITE_ID = os.getenv("SITE_ID", "siteA")
 CAMERA_ID = os.getenv("CAMERA_ID", "cam01")
 
 TOPIC_VIOLATION_DETECTED = f"traffic/{SITE_ID}/{CAMERA_ID}/violation/detected"
-TOPIC_VIOLATION_UPLOADED = f"traffic/{SITE_ID}/{CAMERA_ID}/violation/uploaded"
+TOPIC_VIOLATION_UPLOADED = f"traffic/{SITE_ID}/{CAMERA_ID}/violation/complete"  # uploaded → complete로 변경
 TOPIC_SYSTEM_STATUS = f"traffic/{SITE_ID}/{CAMERA_ID}/status"
 TOPIC_HEARTBEAT = f"traffic/{SITE_ID}/{CAMERA_ID}/heartbeat"
 
@@ -32,8 +32,8 @@ QOS_HEARTBEAT = 0
 RECONNECT_DELAY = 5
 MAX_RECONNECT_ATTEMPTS = 10
 
-# 하트비트 설정
-HEARTBEAT_INTERVAL = 30
+# 하트비트 설정 (초 단위)
+HEARTBEAT_INTERVAL = 10
 
 # 메시지 버퍼 설정
 MAX_QUEUED_MESSAGES = 100

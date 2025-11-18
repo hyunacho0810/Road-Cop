@@ -18,15 +18,15 @@ lane:
 
 # License Plate Detection
 license_plate:
-  model_path: "emb/ai/v5/checkpoints/license_plate_detect/kr_license_plate_detector.engine"
+  model_path: "emb/ai/v5/checkpoints/license_plate_detect/kr_license_plate_detector.pt"
   device: "cuda" # Use CUDA for GPU acceleration on Jetson Orin Nano
   conf_threshold: 0.25
 
 # Vehicle Tracker
 tracker:
-  iou_threshold: 0.3
-  max_age: 30
-  min_hits: 3
+  iou_threshold: 0.2
+  max_age: 15
+  min_hits: 1
 
 # Scene Classifier
 scene:
@@ -60,8 +60,8 @@ violation:
 # Video Processing
 video:
   fps: 15.0
-  buffer_seconds: 2.0
-  future_seconds: 2.0
+  buffer_seconds: 3.0
+  future_seconds: 3.0
 
 # Output
 output:
