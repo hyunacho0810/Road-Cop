@@ -102,9 +102,9 @@ export default function ViolationEventChart({
         <>
           {type === "cctv" ? (
             // CCTV 모드: 가로 배치
-            <div className="flex flex-row gap-4">
+            <div className="flex flex-col lg:flex-row ">
               {/* 차트 렌더링 */}
-              <div className="relative flex-none w-[350px] h-[250px]">
+              <div className="relative flex-none w-[300px] h-[250px]">
                 <ChartContainer config={chartConfig} className="h-full w-full">
                   <PieChart>
                     <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />

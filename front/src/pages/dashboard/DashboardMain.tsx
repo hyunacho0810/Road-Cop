@@ -177,8 +177,8 @@ export default function DashboardMain() {
           {selectedCctvId ? (
             // ========================== CCTV 상세 정보 모드
             <div className="flex flex-col gap-2 h-full overflow-y-auto">
-              {/* 상단: CCTVSection과 ViolationEventChart를 가로로 배치 */}
-              <div className="flex flex-row gap-2">
+              {/* 상단: CCTVSection과 ViolationEventChart를 가로로 배치 (작은 화면에서는 세로) */}
+              <div className="flex flex-col md:flex-row gap-2">
                 <div className="flex-4">
                 <CCTVSection cctvUrl={selectedCctv?.externalUrl} />
                 </div>
