@@ -48,24 +48,14 @@ async def login(
     if not police_station or not verify_password(login_data.password, police_station.password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail={
-                "success": False,
-                "error": {
-                    "message": "경찰서 코드 또는 비밀번호가 올바르지 않습니다."
-                }
-            }
+            detail="경찰서 코드 또는 비밀번호가 올바르지 않습니다."
         )
 
     # 3. IP 범위 검증
     if not is_ip_in_range(client_ip, police_station.allowed_ip_range):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail={
-                "success": False,
-                "error": {
-                    "message": "허용되지 않은 IP 주소에서의 접근입니다."
-                }
-            }
+            detail="허용되지 않은 IP 주소에서의 접근입니다."
         )
 
     # 4. JWT 토큰 생성
@@ -79,10 +69,12 @@ async def login(
         expires_delta=access_token_expires
     )
 
+    # Pass the current access token when creating a refresh token
     refresh_token = create_refresh_token(
         data={
             "sub": police_station.station_code
-        }
+        },
+        current_access_token=access_token  # Pass the current access token
     )
 
     # 5. 응답 생성
@@ -126,7 +118,10 @@ async def refresh_access_token(
             detail="유효하지 않은 refresh 토큰입니다."
         )
 
-    # 3. 새 access token 발급
+    # 3. 기존 access token 블랙리스트 등록
+    blacklist_token(credentials.credentials, expires_in=ACCESS_TOKEN_EXPIRE_MINUTES * 60)
+
+    # 4. 새 access token 발급
     station_code = payload.get("sub")
     station = db.query(PoliceStation).filter(
         PoliceStation.station_code == station_code

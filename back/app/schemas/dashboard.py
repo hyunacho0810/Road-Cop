@@ -9,6 +9,7 @@ class CctvItem(BaseSchema):
     name: str
     x_coord: float
     y_coord: float
+    is_active: bool
     external_url: str
     total: int
     by_type: List[ViolationSummary] = []
