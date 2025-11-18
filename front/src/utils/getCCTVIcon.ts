@@ -13,7 +13,8 @@ export const heatmapLevels: HeatmapLevel[] = [
   { color: "var(--color-heatmap-level-3)", label: "보통",level: 3 },
   { color: "var(--color-heatmap-level-4)", label: "주의",level: 4 },
   { color: "var(--color-heatmap-level-5)", label: "혼잡",level: 5 },
-  { color: "var(--color-heatmap-level-6)", label: "위험",level: 6 }
+  { color: "var(--color-heatmap-level-6)", label: "위험",level: 6 },
+  { color: "#d1d5db", label: "비활성",level: 7 }
 ]
 
 export const getCCTVIcon = (violationCount: number) => {

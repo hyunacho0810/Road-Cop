@@ -35,7 +35,7 @@ export default function CCTVSection({
   originX = "50%",
   originY = "30%",
   translateX = "0px",
-  translateY = "-60px",
+  translateY = "-30px",
   extraHeight = "300px"
 }: Readonly<CCTVSectionProps> = {}) {
 
@@ -78,7 +78,7 @@ export default function CCTVSection({
           style={{
             height: `calc(100% + ${extraHeight})`, // 컨테이너보다 높게 설정하여 아래 컨텐츠도 보이도록
             transformOrigin: isFallback ? "50% 40%" : `${originX} ${originY}`,
-            transform: `scale(1.0) translate(${translateX}, ${translateY})`
+            transform: `scale(1.3) translate(${translateX}, ${translateY})`
           }}
           allow="autoplay; fullscreen; picture-in-picture"
         />
