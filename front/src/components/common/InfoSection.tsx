@@ -116,11 +116,11 @@ export default function InfoSection({ type, violationData, noticeData, videoQrDa
       <Table>
         <TableBody>
           {items.map((item) => (
-            <TableRow key={item.id} className="border-b last:border-b-0">
-              <TableCell className="font-bold text-police-blue bg-gray-50 px-4 whitespace-normal">
+            <TableRow key={item.id} className="border-b last:border-b-0 ">
+              <TableCell className="font-bold text-police-blue bg-gray-50 px-4">
                 {item.title}
               </TableCell>
-              <TableCell className="text-default-black whitespace-normal break-words">{item.description}</TableCell>
+              <TableCell className="text-default-black whitespace-normal">{item.description}</TableCell>
             </TableRow>
           ))}
         </TableBody>

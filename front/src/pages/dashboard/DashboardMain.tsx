@@ -5,7 +5,6 @@ import ViolationEventChart from "@/components/common/ViolationEventChart"
 import SidebarToggleButton from "@/components/common/SidebarToggleButton"
 import CCTVList from "@/components/features/dashboard/CCTVList"
 import CCTVSection from "@/components/common/CCTVSection"
-import { useNavigate } from "react-router-dom"
 import { useCCTVList } from "@/hooks/queries/useCCTVList"
 import { CCTVInfo, DashboardResponseDTO } from "@/types/dto"
 import { getDashboardData } from "@/api/dashboard"
@@ -180,10 +179,10 @@ export default function DashboardMain() {
             <div className="flex flex-col gap-2 h-full overflow-y-auto">
               {/* 상단: CCTVSection과 ViolationEventChart를 가로로 배치 */}
               <div className="flex flex-row gap-2">
-                <div className="flex-1">
+                <div className="flex-4">
                 <CCTVSection cctvUrl={selectedCctv?.externalUrl} />
                 </div>
-                <div className="flex-2">
+                <div className="flex-5">
                 <ViolationEventChart
                   type="cctv"
                   todayByType={selectedCctv?.byType ?? []}
@@ -192,7 +191,7 @@ export default function DashboardMain() {
                 </div>
               </div>
               {/* 하단: ViolationList */}
-              <div className="min-h-0">
+              <div className="my-2">
                 <ViolationList cctvId={selectedCctvId} />
               </div>
             </div>
