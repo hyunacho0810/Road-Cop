@@ -11,7 +11,7 @@ from app.utils.auth_utils import generate_qr_token
 from app.utils.violation_utils import generate_notice_number
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("uvicorn.error")
 logger.info("🔵 violations_mqtt.py 모듈 로드됨!")
 
 
