@@ -123,28 +123,34 @@ class CreateViolationResponse(BaseSchema):
         }
     )
 
-class CompleteUploadData(BaseSchema):
-    """업로드 완료 응답 데이터"""
+class CompleteUploadRequest(BaseSchema):
+    """업로드 완료 요청 데이터"""
+    cctv_id: int = Field(..., description="CCTV ID")
     violation_id: int = Field(..., description="이벤트 ID")
-    status: str = Field(..., description="이벤트 상태")
 
-
-class CompleteUploadResponse(BaseSchema):
-    """업로드 완료 응답"""
-    success: bool = Field(..., description="성공 여부")
-    data: CompleteUploadData = Field(..., description="응답 데이터")
-
-    model_config = ConfigDict(
-        json_schema_extra = {
-            "example": {
-                "success": True,
-                "data": {
-                    "violationId": 123,
-                    "status": "pending"
-                }
-            }
-        }
-    )
+#
+# class CompleteUploadData(BaseSchema):
+#     """업로드 완료 응답 데이터"""
+#     violation_id: int = Field(..., description="이벤트 ID")
+#     status: str = Field(..., description="이벤트 상태")
+#
+#
+# class CompleteUploadResponse(BaseSchema):
+#     """업로드 완료 응답"""
+#     success: bool = Field(..., description="성공 여부")
+#     data: CompleteUploadData = Field(..., description="응답 데이터")
+#
+#     model_config = ConfigDict(
+#         json_schema_extra = {
+#             "example": {
+#                 "success": True,
+#                 "data": {
+#                     "violationId": 123,
+#                     "status": "pending"
+#                 }
+#             }
+#         }
+#     )
 
 
 
