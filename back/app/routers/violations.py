@@ -443,9 +443,12 @@ async def search_violations(
     car_info = notice.car_info
 
     # 미디어 파일 URL 구성
-    media_files = {}
+    media_paths = {}
     for mf in violation.media_file:
-        media_files[mf.file_type] = mf.file_path_s3
+        media_paths[mf.file_type] = mf.file_path_s3
+
+    # Generate presigned URLs for media files
+    media_files = s3_service.get_presigned_urls_for_violation(media_paths)
 
     return SearchViolationResponse(
         success=True,
