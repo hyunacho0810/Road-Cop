@@ -26,7 +26,7 @@ export const router = createBrowserRouter([
       </ProtectedRoute>
     ),
     errorElement: <ErrorWithLayout />,
-    children: [{ index: true, element: <Navigate to="/dashboard" replace /> }, ...dashboardRoutes, ...searchRoutes]
+    children: [{ index: true, element: <Navigate to="/dashboard" replace /> }, ...dashboardRoutes]
   },
   {
     element: <AuthLayout />,
@@ -34,9 +34,7 @@ export const router = createBrowserRouter([
   },
   {
     element: (
-      <ProtectedRoute>
         <VideoQRLayout />
-      </ProtectedRoute>
     ),
     children: [...videoQRRoutes]
   },

@@ -10,7 +10,7 @@ interface NoticeDetailProps {
 
 export default function NoticeDetail({ noticeData }: Readonly<NoticeDetailProps>) {
   return (
-    <div className="w-[90vw] bg-default-white border border-gray-300 rounded-lg p-4">
+    <div className="w-full h-full bg-default-whiterounded-lg p-4">
       <div className="flex flex-col gap-4 ">
         {/* 타이틀 섹션 */}
         <div className="py-2">
