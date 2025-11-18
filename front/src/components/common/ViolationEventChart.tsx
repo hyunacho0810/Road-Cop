@@ -93,40 +93,81 @@ export default function ViolationEventChart({
       {/* 제목 렌더링 */}
       <Typography type="h2">비정상 주행 탐지 내역</Typography>
 
-      {/* 차트 렌더링 */}
+      {/* 차트와 목록 배치 - type에 따라 다르게 */}
       {displayTotal === 0 ? (
-        <div className="mx-auto flex aspect-square items-center justify-center text-muted-foreground">
+        <div className="mx-auto flex flex-1 text-muted-foreground">
           현재까지 탐지된 비정상 주행 내역이 없습니다
         </div>
       ) : (
-        <div className="relative mx-auto aspect-square max-h-[250px]">
-          <ChartContainer config={chartConfig} className="h-full w-full">
-            <PieChart>
-              <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
-              <Pie data={chartData} dataKey="count" nameKey="code" innerRadius={60} strokeWidth={5} />
-            </PieChart>
-          </ChartContainer>
-          {/* Odometer를 차트 중앙에 오버레이 */}
-          <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center">
-            <div className="text-3xl font-bold text-foreground">
-              <Odometer value={displayTotal} format="(,ddd)" />
-            </div>
-            <div className="mt-1.5 text-sm text-muted-foreground">위반 건수</div>
-          </div>
-        </div>
-      )}
+        <>
+          {type === "cctv" ? (
+            // CCTV 모드: 가로 배치
+            <div className="flex flex-row gap-4">
+              {/* 차트 렌더링 */}
+              <div className="relative flex-none w-[350px] h-[250px]">
+                <ChartContainer config={chartConfig} className="h-full w-full">
+                  <PieChart>
+                    <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+                    <Pie data={chartData} dataKey="count" nameKey="code" innerRadius={60} strokeWidth={5} />
+                  </PieChart>
+                </ChartContainer>
+                {/* Odometer를 차트 중앙에 오버레이 */}
+                <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center">
+                  <div className="text-3xl font-bold text-foreground">
+                    <Odometer value={displayTotal} format="(,ddd)" />
+                  </div>
+                  <div className="mt-1.5 text-sm text-muted-foreground">위반 건수</div>
+                </div>
+              </div>
 
-      {/* 위반 코드별 건수 목록 렌더링 */}
-      {displayTotal > 0 && (
-        <div className="flex flex-col gap-3">
-          {chartData.map((item) => (
-            <div key={item.code} className="flex items-center gap-2">
-              <div className="h-4 w-4 rounded-sm flex-shrink-0" style={{ backgroundColor: item.fill }} />
-              <span className="text-sm text-default-black flex-1">{item.label}</span>
-              <span className="text-sm font-medium text-default-black">{item.count.toLocaleString()}건</span>
+              {/* 위반 코드별 건수 목록 렌더링 */}
+              {displayTotal > 0 && (
+                <div className="flex flex-col gap-4 flex-1">
+                    {chartData.map((item) => (
+                      <div key={item.code} className="flex items-center gap-2">
+                        <div className="h-4 w-4 rounded-sm flex-shrink-0" style={{ backgroundColor: item.fill }} />
+                        <span className="text-sm text-default-black flex-1">{item.label}</span>
+                        <span className="text-sm font-medium text-default-black">{item.count.toLocaleString()}건</span>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
-          ))}
-        </div>
+          ) : (
+            // Entire 모드: 세로 배치 (원래 레이아웃)
+            <>
+              {/* 차트 렌더링 */}
+              <div className="relative mx-auto aspect-square max-h-[250px]">
+                <ChartContainer config={chartConfig} className="h-full w-full">
+                  <PieChart>
+                    <ChartTooltip cursor={false} content={<ChartTooltipContent hideLabel />} />
+                    <Pie data={chartData} dataKey="count" nameKey="code" innerRadius={60} strokeWidth={5} />
+                  </PieChart>
+                </ChartContainer>
+                {/* Odometer를 차트 중앙에 오버레이 */}
+                <div className="absolute left-1/2 top-1/2 flex -translate-x-1/2 -translate-y-1/2 flex-col items-center justify-center">
+                  <div className="text-3xl font-bold text-foreground">
+                    <Odometer value={displayTotal} format="(,ddd)" />
+                  </div>
+                  <div className="mt-1.5 text-sm text-muted-foreground">위반 건수</div>
+                </div>
+              </div>
+
+              {/* 위반 코드별 건수 목록 렌더링 */}
+              {displayTotal > 0 && (
+                <div className="flex flex-col gap-3">
+                  {chartData.map((item) => (
+                    <div key={item.code} className="flex items-center gap-2">
+                      <div className="h-4 w-4 rounded-sm flex-shrink-0" style={{ backgroundColor: item.fill }} />
+                      <span className="text-sm text-default-black flex-1">{item.label}</span>
+                      <span className="text-sm font-medium text-default-black">{item.count.toLocaleString()}건</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </>
       )}
     </div>
   )

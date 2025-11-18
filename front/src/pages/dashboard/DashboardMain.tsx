@@ -5,8 +5,6 @@ import ViolationEventChart from "@/components/common/ViolationEventChart"
 import SidebarToggleButton from "@/components/common/SidebarToggleButton"
 import CCTVList from "@/components/features/dashboard/CCTVList"
 import CCTVSection from "@/components/common/CCTVSection"
-import { Separator } from "@/components/ui/separator"
-import { Button } from "@/components/ui/button"
 import { useNavigate } from "react-router-dom"
 import { useCCTVList } from "@/hooks/queries/useCCTVList"
 import { CCTVInfo, DashboardResponseDTO } from "@/types/dto"
@@ -16,9 +14,9 @@ import { useDashboardSocketStore } from "@/stores/dashboardSocketStore"
 import { useAuthStore } from "@/stores/authStore"
 import Loading from "@/components/common/Loading"
 import CCTVheatmapInfo from "@/components/features/dashboard/CCTVheatmapInfo"
+import ViolationList from "@/components/features/dashboard/ViolationList"
 
 export default function DashboardMain() {
-  const navigate = useNavigate()
   const [isSideContentOpen, setIsSideContentOpen] = useState(true)
   const [selectedCctvId, setSelectedCctvId] = useState<number | null>(null)
   const [dashboardData, setDashboardData] = useState<DashboardResponseDTO | null>(null)
@@ -58,11 +56,6 @@ export default function DashboardMain() {
   const handleSidebarToggle = () => {
     setSelectedCctvId(null) // 전체 모드로 리셋
     setIsSideContentOpen((prev) => !prev)
-  }
-
-  // 자세히 보기 버튼 클릭 핸들러
-  const handleDetailClick = (cctvId: number) => {
-    navigate(`/dashboard/violations/${cctvId}`)
   }
 
   // 전체 위반 현황 (초기 데이터를 베이스로 하고 Socket 업데이트 병합)
@@ -171,7 +164,7 @@ export default function DashboardMain() {
         {/* CCTV 히트맵 정보 */}
         <div className="absolute left-4 top-4 z-10">
           <CCTVheatmapInfo />
-        </div> 
+        </div>
 
         {/* 대시보드 */}
         <SideContent
@@ -180,23 +173,29 @@ export default function DashboardMain() {
           title={selectedCctv ? `${selectedCctv.name}` : "실시간 전체 위반 현황"}
           overlay={false}
           noPortal={true}
+          widthClass={selectedCctvId ? "w-[600px] sm:w-[70vw]" : "w-[320px] sm:w-[400px]"}
         >
           {selectedCctvId ? (
             // ========================== CCTV 상세 정보 모드
-            <>
-              <CCTVSection cctvUrl={selectedCctv?.externalUrl} />
-              <Separator className="my-2" />
-              <ViolationEventChart
-                type="cctv"
-                todayByType={selectedCctv?.byType ?? []}
-                total={selectedCctv?.total ?? 0}
-              />
-              <div className="flex justify-center p-4">
-                <Button variant="outline" size="sm" className="w-80" onClick={() => handleDetailClick(selectedCctvId)}>
-                  자세히 보기
-                </Button>
+            <div className="flex flex-col gap-2 h-full overflow-y-auto">
+              {/* 상단: CCTVSection과 ViolationEventChart를 가로로 배치 */}
+              <div className="flex flex-row gap-2">
+                <div className="flex-1">
+                <CCTVSection cctvUrl={selectedCctv?.externalUrl} />
+                </div>
+                <div className="flex-2">
+                <ViolationEventChart
+                  type="cctv"
+                  todayByType={selectedCctv?.byType ?? []}
+                  total={selectedCctv?.total ?? 0}
+                />
+                </div>
               </div>
-            </>
+              {/* 하단: ViolationList */}
+              <div className="min-h-0">
+                <ViolationList cctvId={selectedCctvId} />
+              </div>
+            </div>
           ) : (
             // ========================== 전체 위반 현황 모드
             <>

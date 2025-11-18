@@ -81,7 +81,8 @@ export interface CCTVInfo {
   yCoord: number,
   externalUrl: string,
   total: number,
-  byType: ViolationTypeCode[]
+  byType: ViolationTypeCode[],
+  isActive?: boolean // 디바이스 활성화 상태
 }
 
 
