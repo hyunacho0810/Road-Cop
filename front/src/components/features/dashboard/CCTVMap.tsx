@@ -1,7 +1,7 @@
 import { CustomOverlayMap, Map } from "react-kakao-maps-sdk"
 import useKakaoLoader from "@/hooks/useKakaoLoader"
 import { useEffect, useRef, useState } from "react"
-import { Video } from "lucide-react"
+import { Video, VideoOff } from "lucide-react"
 import { getCCTVIcon } from "@/utils/getCCTVIcon"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { CCTVInfo } from "@/types/dto"
@@ -117,15 +117,25 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
   const padding = Math.max(6, 5 - (mapLevel - 1) * 0.5)
 
 
-  // 선택된 CCTV로 지도 중심 이동
+  // 선택된 CCTV로 지도 중심 이동 (화면 왼쪽 중심으로)
   useEffect(() => {
     if (selectedCctvId && mapRef.current) {
       const selectedCctv = cctvList.find((cctv) => cctv.id === selectedCctvId)
       if (selectedCctv) {
-        const moveLatLon = new kakao.maps.LatLng(selectedCctv.yCoord, selectedCctv.xCoord)
-        mapRef.current.setCenter(moveLatLon)
         // 선택된 CCTV를 더 잘 보이도록 레벨 5로 설정
         mapRef.current.setLevel(5)
+        
+        // 레벨 5에 맞는 경도 오프셋 (범례 영역까지 고려한 왼쪽 중심에 CCTV가 오도록)
+        // 범례가 왼쪽 상단에 위치하므로, 범례 영역까지 고려하여 오프셋을 더 크게 설정
+        const lngOffset = 0.020
+        
+        // CCTV 위치보다 오른쪽으로 이동한 좌표를 지도 중심으로 설정
+        // 이렇게 하면 CCTV가 화면 왼쪽 중심에 위치하게 됨
+        const centerLat = selectedCctv.yCoord
+        const centerLng = selectedCctv.xCoord + lngOffset
+        
+        const moveLatLon = new kakao.maps.LatLng(centerLat, centerLng)
+        mapRef.current.setCenter(moveLatLon)
       }
     }
   }, [selectedCctvId, cctvList])
@@ -154,22 +164,32 @@ export default function CCTVMap({ cctvList, selectedCctvId, onCctvClick }: Reado
       {cctvList.map((cctv) => {
         const heatmapLevel = getCCTVIcon(cctv.total)
         const isSelected = selectedCctvId === cctv.id
+        const isActive = cctv.isActive !== false // 기본값은 true
 
         return (
           <CustomOverlayMap key={cctv.id} position={{ lat: cctv.yCoord, lng: cctv.xCoord }}>
             <Tooltip open={isSelected ? true : undefined} >
               <TooltipTrigger asChild>
                 <button
-                  className="flex items-center justify-center rounded-full border border-[1.5px] border-foreground shadow-lg"
+                  className={`flex items-center justify-center rounded-full border border-[1.5px] disabled:cursor-not-allowed ${
+                    isActive ? "border-foreground" : "border-gray-400 "
+                  }`}
                   style={{
-                    backgroundColor: heatmapLevel?.color,
-                    padding: `${padding}px`
+                    backgroundColor: isActive ? heatmapLevel?.color : "#d1d5db", // 비활성화 시 더 진한 회색
+                    padding: `${padding}px`,
                   }}
+                  disabled={!isActive}
                   onClick={() => {
-                    handleCCTVClick(cctv.id)
+                    if (isActive) {
+                      handleCCTVClick(cctv.id)
+                    }
                   }}
                 >
-                  <Video className="text-default-black" size={iconSize} strokeWidth={2} />
+                  {isActive ? (
+                    <Video className="text-default-black" size={iconSize} strokeWidth={2} />
+                  ) : (
+                    <VideoOff className="text-gray-400" size={iconSize} strokeWidth={1.5} />
+                  )}
                 </button>
               </TooltipTrigger>
               <TooltipContent noPortal={true}>
