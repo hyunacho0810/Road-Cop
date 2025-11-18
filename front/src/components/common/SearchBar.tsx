@@ -1,4 +1,4 @@
-import { ChevronRight, Search, X } from "lucide-react"
+import { ArrowRight, ChevronRight, Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { useState } from "react"
 
@@ -7,7 +7,7 @@ interface SearchBarProps {
   value?: string
   onChange?: (value: string) => void
   onSubmit?: (value: string) => void
-  mode?: "search" | "submit"
+  mode?: "search" | "submit" | "mini-submit"
 }
 
 export default function SearchBar({
@@ -40,6 +40,8 @@ export default function SearchBar({
     onSubmit?.(value)
   }
 
+  const isMiniSubmit = mode === "mini-submit"
+
   return (
     <form onSubmit={handleSubmit}>
       <div className="relative">
@@ -48,7 +50,9 @@ export default function SearchBar({
           placeholder={placeholder}
           value={value}
           onChange={(e) => handleChange(e.target.value)}
-          className="min-w-[40vw] min-h-[60px] pr-16 text-lg bg-default-white border-border rounded-full shadow-sm focus-visible:ring-1 focus-visible:ring-background-gray my-4"
+          className={`${
+            isMiniSubmit ? "min-w-[20vw] min-h-[40px] pr-12 text-sm" : "min-w-[40vw] min-h-[60px] pr-16 text-lg"
+          } bg-default-white border-border rounded-full shadow-sm focus-visible:ring-1 focus-visible:ring-background-gray my-4`}
         />
         <div className="absolute inset-y-0 right-3 flex items-center gap-2">
           {mode === "search" ? (
@@ -72,12 +76,17 @@ export default function SearchBar({
             </>
           ) : (
             <>
-              <ChevronRight
-                className="w-5 h-5 text-default-black cursor-pointer hover:text-muted-foreground"
-                onClick={handleSubmit}
-                aria-label="제출"
-              />
+            {isMiniSubmit ? (
+              <>
+              <ArrowRight className="w-4 h-4 text-default-black cursor-pointer hover:text-muted-foreground" onClick={handleSubmit} aria-label="제출" />
               <span className="sr-only">제출</span>
+              </>
+            ) : (
+              <>
+              <ChevronRight className="w-4 h-4 text-default-black cursor-pointer hover:text-muted-foreground" onClick={handleSubmit} aria-label="제출" />
+              <span className="sr-only">제출</span>
+              </>
+            )}
             </>
           )}
         </div>
