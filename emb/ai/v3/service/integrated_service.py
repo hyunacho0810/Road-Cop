@@ -735,14 +735,15 @@ class CameraProcessor:
                     error_msg = result.get('error', 'Unknown error')
                     print(f"[{self.config.camera_id}] ❌ {file_type} 업로드 실패: {Path(file_path).name} - {error_msg}")
 
-            # MQTT 업로드 완료 알림
-            if self.mqtt_client:
-                self.mqtt_client.publish_uploaded({
-                    "site_id": self.config.site_id,
-                    "camera_id": self.config.camera_id,
-                    "event_id": event_id,
-                    "upload_results": upload_results,
-                })
+            # 백엔드 API: 업로드 완료 상태 변경 (MQTT 대체)
+            if self.backend_client and event_id:
+                try:
+                    print(f"[{self.config.camera_id}] 📤 백엔드 API: 업로드 완료 상태 변경 중...")
+                    self.backend_client.complete_violation_upload(violation_id=event_id)
+                except Exception as e:
+                    print(f"[{self.config.camera_id}] ⚠️  업로드 완료 상태 변경 실패: {e}")
+            else:
+                print(f"[{self.config.camera_id}] ⚠️ 백엔드 클라이언트 없음 또는 event_id 없음 - 상태 변경 불가")
 
             print(f"[{self.config.camera_id}] 🎉 업로드 완료 (성공: {sum(upload_results.values())}/{len(upload_results)})")
 

@@ -161,8 +161,9 @@ class BackendClient:
                 data = response.json()
 
                 # 🔍 디버그: 전체 응답 출력
-                # print(f"\n🔍 [DEBUG] 백엔드 API 응답:")
-                # print(json.dumps(data, indent=2, ensure_ascii=False))
+                print(f"\n🔍 [DEBUG] 백엔드 API 응답:")
+                import json
+                print(json.dumps(data, indent=2, ensure_ascii=False))
 
                 # 응답 구조 확인
                 if not data.get("success"):
@@ -171,10 +172,16 @@ class BackendClient:
                 # data 필드가 있으면 그걸 반환, 없으면 전체를 반환
                 result_data = data.get('data', data)
 
-                # eventId 추출 (여러 가능한 위치 시도)
-                event_id = result_data.get('eventId') or data.get('eventId') or 'Unknown'
+                # 🔑 violationId를 eventId로 매핑 (백엔드는 violationId를 사용)
+                violation_id = result_data.get('violationId') or data.get('violationId')
+                if violation_id:
+                    result_data['eventId'] = violation_id  # integrated_service는 eventId를 기대
+                    event_id = violation_id
+                else:
+                    event_id = result_data.get('eventId') or data.get('eventId') or 'Unknown'
 
                 print(f"✅ 위반 이벤트 생성 성공 (이벤트 ID: {event_id})")
+                print(f"🔍 [DEBUG] result_data keys: {list(result_data.keys())}")
                 return result_data
 
             except requests.exceptions.Timeout:
@@ -212,6 +219,60 @@ class BackendClient:
         raise requests.RequestException(
             f"위반 이벤트 생성 실패 ({self.max_retries}회 재시도): {last_exception}"
         )
+
+    def complete_violation_upload(self, violation_id: int) -> bool:
+        """
+        위반 이벤트 업로드 완료 상태 변경 (MQTT complete topic 대체)
+
+        Args:
+            violation_id: 위반 이벤트 ID
+
+        Returns:
+            bool: 성공 여부
+
+        Raises:
+            requests.RequestException: API 요청 실패 시
+        """
+        endpoint = f"{self.api_url}/violations/{violation_id}"
+
+        try:
+            response = self.session.put(
+                endpoint,
+                timeout=self.timeout
+            )
+
+            # 204 No Content는 성공
+            if response.status_code == 204:
+                print(f"✅ 위반 이벤트 업로드 완료 처리 성공 (ID: {violation_id})")
+                return True
+
+            # 400 Bad Request 등 에러 처리
+            response.raise_for_status()
+            return True
+
+        except requests.exceptions.HTTPError as e:
+            if e.response.status_code == 400:
+                try:
+                    error_detail = e.response.json()
+                    error_msg = error_detail.get('error', {}).get('message', 'Unknown error')
+                    print(f"⚠️  업로드 완료 처리 실패 (ID: {violation_id}): {error_msg}")
+                except:
+                    print(f"⚠️  업로드 완료 처리 실패 (ID: {violation_id}): {e.response.text}")
+            else:
+                print(f"⚠️  업로드 완료 처리 HTTP 오류 (ID: {violation_id}): {e.response.status_code}")
+            raise
+
+        except requests.exceptions.Timeout:
+            print(f"⚠️  업로드 완료 처리 타임아웃 (ID: {violation_id})")
+            raise
+
+        except requests.exceptions.ConnectionError as e:
+            print(f"⚠️  업로드 완료 처리 연결 실패 (ID: {violation_id})")
+            raise
+
+        except Exception as e:
+            print(f"⚠️  업로드 완료 처리 알 수 없는 오류 (ID: {violation_id}): {e}")
+            raise
 
     def close(self):
         """세션 종료"""

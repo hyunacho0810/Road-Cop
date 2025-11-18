@@ -33,7 +33,7 @@ class YOLODetector:
         device: str = "auto",          # "auto"|"cuda"|"cpu"
         conf_threshold: float = 0.3,
         iou_threshold: float = 0.5,
-        vehicle_imgsz: int = 960,      # v5 기본
+        vehicle_imgsz: int = 640,      # v5 기본
         crosswalk_imgsz: int = 640,    # v5 기본
         crosswalk_every_n: int = 3,    # N프레임 캐싱 간격
     ):

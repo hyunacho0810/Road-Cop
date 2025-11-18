@@ -43,27 +43,34 @@ class IntersectionHandler:
                  fps: float = 15.0,
                  dwell_time_threshold: float = 8.0,
                  overlap_ratio_threshold: float = 0.3,
-                 stopline_overlap_threshold: float = 0.1):
+                 stopline_overlap_threshold: float = 0.1,
+                 stopline_dwell_time: float = 3.0):
         """
         Args:
             fps: 프레임 레이트
             dwell_time_threshold: 체류 시간 임계값 (초)
             overlap_ratio_threshold: 최소 겹침 비율 (교차로 영역)
             stopline_overlap_threshold: 정지선 침범 판단 overlap 비율
+            stopline_dwell_time: 정지선 위에서의 체류 시간 임계값 (초)
         """
         self.fps = fps
         self.dwell_time_threshold = dwell_time_threshold
         self.overlap_ratio_threshold = overlap_ratio_threshold
         self.stopline_overlap_threshold = stopline_overlap_threshold
-        
+        self.stopline_dwell_time = stopline_dwell_time
+
         # 차량별 교차로 진입 기록
         self.vehicle_entry: Dict[int, Dict] = {}  # track_id -> 진입 정보
         self.violation_history: Dict[int, List[int]] = {}  # track_id -> [frame_idx, ...]
-        
+
+        # 차량별 정지선 위 체류 기록
+        self.stopline_dwell: Dict[int, Dict] = {}  # track_id -> {'start_frame': int, 'stopline_bbox': []}
+
         print(f"🚦 IntersectionHandler 초기화")
         print(f"  - Dwell time: {dwell_time_threshold}초")
         print(f"  - Overlap threshold: {overlap_ratio_threshold}")
         print(f"  - Stopline overlap threshold: {stopline_overlap_threshold}")
+        print(f"  - Stopline dwell time: {stopline_dwell_time}초")
     
     def process_frame(self,
                      tracks: List[Track],
@@ -170,6 +177,7 @@ class IntersectionHandler:
                                   frame_idx: int) -> List[Dict]:
         """
         정지선 침범 체크 (Type 6)
+        정지선 위에서 3초 이상 체류 시 위반
 
         Args:
             tracks: 활성 추적 리스트
@@ -182,7 +190,12 @@ class IntersectionHandler:
         violations = []
 
         if len(stoplines) == 0:
+            # 정지선이 없으면 체류 기록 초기화
+            self.stopline_dwell.clear()
             return violations
+
+        # 현재 프레임에서 정지선 위에 있는 차량 추적
+        on_stopline_tracks = set()
 
         for track in tracks:
             track_id = track.track_id
@@ -194,32 +207,61 @@ class IntersectionHandler:
                 overlap = bbox_overlap_ratio(bbox, stopline_bbox)
 
                 if overlap >= self.stopline_overlap_threshold:
-                    # 정지선 침범!
-                    violation = {
-                        'track_id': track_id,
-                        'violation_type': ViolationType.STOP_LINE_VIOLATION,
-                        'frame_idx': frame_idx,
-                        'bbox': bbox,
-                        'confidence': 0.95,
-                        'metadata': {
-                            'stopline_bbox': stopline_bbox,
-                            'overlap_ratio': overlap
-                        }
-                    }
-                    violations.append(violation)
+                    # 정지선 위에 있음
+                    on_stopline_tracks.add(track_id)
 
-                    print(f"🚨 정지선 침범 위반!")
-                    print(f"  - Track ID: {track_id}")
-                    print(f"  - Frame: {frame_idx}")
-                    print(f"  - Overlap: {overlap:.2%}")
+                    if track_id not in self.stopline_dwell:
+                        # 정지선 위에 처음 진입
+                        self.stopline_dwell[track_id] = {
+                            'start_frame': frame_idx,
+                            'stopline_bbox': stopline_bbox
+                        }
+                    else:
+                        # 이미 정지선 위에 있었음 - 체류 시간 계산
+                        start_frame = self.stopline_dwell[track_id]['start_frame']
+                        dwell_frames = frame_idx - start_frame
+                        dwell_time = dwell_frames / self.fps
+
+                        if dwell_time >= self.stopline_dwell_time:
+                            # 3초 이상 체류 - 위반!
+                            violation = {
+                                'track_id': track_id,
+                                'violation_type': ViolationType.STOP_LINE_VIOLATION,
+                                'frame_idx': frame_idx,
+                                'bbox': bbox,
+                                'confidence': 0.95,
+                                'metadata': {
+                                    'stopline_bbox': stopline_bbox,
+                                    'overlap_ratio': overlap,
+                                    'dwell_time': dwell_time,
+                                    'start_frame': start_frame
+                                }
+                            }
+                            violations.append(violation)
+
+                            print(f"🚨 정지선 침범 위반!")
+                            print(f"  - Track ID: {track_id}")
+                            print(f"  - Frame: {frame_idx}")
+                            print(f"  - Dwell time: {dwell_time:.1f}초")
+                            print(f"  - Overlap: {overlap:.2%}")
 
                     break  # 하나의 정지선만 체크
+
+        # 정지선에서 벗어난 차량 기록 삭제
+        to_remove = []
+        for track_id in self.stopline_dwell:
+            if track_id not in on_stopline_tracks:
+                to_remove.append(track_id)
+
+        for track_id in to_remove:
+            del self.stopline_dwell[track_id]
 
         return violations
     
     def reset(self):
         """상태 초기화"""
         self.vehicle_entry.clear()
+        self.stopline_dwell.clear()
     
     def cleanup_old_entries(self, current_frame: int, max_age: int = 300):
         """오래된 진입 기록 정리"""

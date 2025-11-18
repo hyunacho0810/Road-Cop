@@ -100,7 +100,8 @@ class RoadCopPipeline:
             fps=self.fps,
             dwell_time_threshold=5.0,
             overlap_ratio_threshold=0.3,
-            stopline_overlap_threshold=0.1
+            stopline_overlap_threshold=0.1,
+            stopline_dwell_time=3.0
         )
 
         self.normal_road_handler = NormalRoadHandler(
@@ -123,8 +124,8 @@ class RoadCopPipeline:
         print("\n[7/8] 프레임 버퍼, 미래 프레임 수집기, 산출물 생성기 초기화...")
 
         video_cfg = self.config.get("video", {})
-        buffer_sec = video_cfg.get("buffer_seconds", 2.0)
-        future_sec = video_cfg.get("future_seconds", 2.0)
+        buffer_sec = video_cfg.get("buffer_seconds", 3.0)
+        future_sec = video_cfg.get("future_seconds", 3.0)
 
         self.frame_buffer = FrameBuffer(buffer_seconds=buffer_sec, fps=self.fps)
         self.future_collector = FutureFrameCollector(fps=self.fps, collect_seconds=future_sec)
@@ -383,32 +384,32 @@ class RoadCopPipeline:
             cv2.putText(vis_frame, "Stopline", (x1, y1 - 5),
                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 2)
 
-        # 3. 차선 그리기 (polyline)
-        for lane in lanes:
-            if isinstance(lane, dict):
-                points = lane['points']
-                line_color = lane.get('line_color', '백색')
-                line_type = lane.get('line_type', '실선')
-            else:  # LaneInfo 객체
-                points = lane.points
-                line_color = lane.line_color
-                line_type = lane.line_type
+        # 3. 차선 그리기 (polyline) - 비활성화
+        # for lane in lanes:
+        #     if isinstance(lane, dict):
+        #         points = lane['points']
+        #         line_color = lane.get('line_color', '백색')
+        #         line_type = lane.get('line_type', '실선')
+        #     else:  # LaneInfo 객체
+        #         points = lane.points
+        #         line_color = lane.line_color
+        #         line_type = lane.line_type
 
-            if len(points) < 2:
-                continue
+        #     if len(points) < 2:
+        #         continue
 
-            pts = np.array([(int(x), int(y)) for x, y in points], dtype=np.int32)
+        #     pts = np.array([(int(x), int(y)) for x, y in points], dtype=np.int32)
 
-            # 색상: 황색=노란색, 백색=하늘색
-            if line_color == "황색":
-                color = (0, 255, 255)  # 노란색 (BGR)
-            else:
-                color = (255, 255, 0)  # 하늘색 (BGR)
+        #     # 색상: 황색=노란색, 백색=하늘색
+        #     if line_color == "황색":
+        #         color = (0, 255, 255)  # 노란색 (BGR)
+        #     else:
+        #         color = (255, 255, 0)  # 하늘색 (BGR)
 
-            # 두께: 실선=3, 점선=2
-            thickness = 3 if line_type == "실선" else 2
+        #     # 두께: 실선=3, 점선=2
+        #     thickness = 3 if line_type == "실선" else 2
 
-            cv2.polylines(vis_frame, [pts], False, color, thickness)
+        #     cv2.polylines(vis_frame, [pts], False, color, thickness)
 
         # 4. 차량 그리기
         for track in tracks:
@@ -424,37 +425,6 @@ class RoadCopPipeline:
                 thickness = 3
 
                 cv2.rectangle(vis_frame, (x1, y1), (x2, y2), color, thickness)
-
-                # 위반 사항 한국어 표시
-                violation = violation_track_ids[track_id]
-                vtype = int(violation['violation_type'])
-
-                # 위반 이름 매핑 (Type 번호 제거)
-                violation_names = {
-                    1: "실선구간 차선변경",
-                    2: "동시 차로변경",
-                    3: "차선 물기",
-                    4: "2개 차로 연속변경",
-                    5: "중앙선 침범",
-                    6: "정지선 침범",
-                    7: "꼬리물기"
-                }
-                vname = violation_names.get(vtype, f"위반 Type {vtype}")
-
-                # 텍스트 배경 및 표시
-                font = cv2.FONT_HERSHEY_SIMPLEX
-                font_scale = 0.7
-                text_thickness = 2
-
-                (text_w, text_h), _ = cv2.getTextSize(vname, font, font_scale, text_thickness)
-
-                # 빨간 배경
-                cv2.rectangle(vis_frame, (x1, y1 - text_h - 10),
-                            (x1 + text_w + 10, y1), (0, 0, 255), -1)
-
-                # 흰색 텍스트
-                cv2.putText(vis_frame, vname, (x1 + 5, y1 - 5),
-                           font, font_scale, (255, 255, 255), text_thickness)
 
             else:
                 # 일반 차량: 초록색 bbox
@@ -473,47 +443,11 @@ class RoadCopPipeline:
         """위반 시각화"""
         vis_frame = frame.copy()
 
-        # 위반 타입 이름
-        violation_names = {
-            1: "Type 1: 실선구간 차선변경",
-            2: "Type 2: 동시 차로변경",
-            3: "Type 3: 차선 물기",
-            4: "Type 4: 2개 차로 연속변경",
-            5: "Type 5: 중앙선 침범",
-            6: "Type 6: 정지선 침범",
-            7: "Type 7: 꼬리물기"
-        }
-
-        vtype = int(violation['violation_type'])
-        vname = violation_names.get(vtype, f"Type {vtype}")
-
         # 위반 차량 bbox 그리기 (빨간색)
         bbox = violation['bbox']
         x1, y1, x2, y2 = [int(v) for v in bbox]
         cv2.rectangle(vis_frame, (x1, y1), (x2, y2), (0, 0, 255), 3)
 
-        # 위반 정보 텍스트
-        conf = violation['confidence']
-        label = f"VIOLATION: {vname}"
-        conf_text = f"Confidence: {conf:.2f}"
-
-        # 텍스트 배경
-        font = cv2.FONT_HERSHEY_SIMPLEX
-        font_scale = 0.7
-        thickness = 2
-
-        (label_w, label_h), _ = cv2.getTextSize(label, font, font_scale, thickness)
-        (conf_w, conf_h), _ = cv2.getTextSize(conf_text, font, font_scale, thickness)
-
-        # 상단에 빨간 배경 박스
-        cv2.rectangle(vis_frame, (x1, y1 - label_h - conf_h - 20),
-                     (x1 + max(label_w, conf_w) + 10, y1), (0, 0, 255), -1)
-
-        # 텍스트 그리기
-        cv2.putText(vis_frame, label, (x1 + 5, y1 - conf_h - 12),
-                   font, font_scale, (255, 255, 255), thickness)
-        cv2.putText(vis_frame, conf_text, (x1 + 5, y1 - 5),
-                   font, font_scale, (255, 255, 255), thickness)
 
         # 다른 차량들 그리기 (초록색)
         for track in tracks:
