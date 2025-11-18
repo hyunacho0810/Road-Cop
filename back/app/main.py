@@ -34,12 +34,12 @@ scheduler = BackgroundScheduler(timezone="Asia/Seoul")
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # ---- MQTT 연결 ----
-    try:
-        logger.info("🚀 MQTT connection() 호출 시도")
-        await mqtt_client.connection()  # ⭐ fastapi-mqtt 공식 예제
-        logger.info("✅ MQTT connection() 호출 완료 (브로커 접속 시도 중)")
-    except Exception as e:
-        logger.error(f"❌ MQTT connection() 실패: {e}", exc_info=True)
+    # try:
+    #     logger.info("🚀 MQTT connection() 호출 시도")
+    #     await mqtt_client.connection()  # ⭐ fastapi-mqtt 공식 예제
+    #     logger.info("✅ MQTT connection() 호출 완료 (브로커 접속 시도 중)")
+    # except Exception as e:
+    #     logger.error(f"❌ MQTT connection() 실패: {e}", exc_info=True)
 
 
     # ---- 스케줄러 작업 등록 ----
@@ -67,11 +67,11 @@ async def lifespan(app: FastAPI):
     logger.info("Scheduler ended")
 
     # ---- MQTT 연결 종료 ----
-    try:
-        await mqtt_client.client.disconnect()
-        logger.info("🔌 MQTT client.disconnect() 완료")
-    except Exception as e:
-        logger.error(f"❌ MQTT disconnect 실패: {e}", exc_info=True)
+    # try:
+    #     await mqtt_client.client.disconnect()
+    #     logger.info("🔌 MQTT client.disconnect() 완료")
+    # except Exception as e:
+    #     logger.error(f"❌ MQTT disconnect 실패: {e}", exc_info=True)
 
 fastapi_app = FastAPI(
     lifespan=lifespan,
