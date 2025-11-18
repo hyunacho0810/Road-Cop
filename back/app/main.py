@@ -76,7 +76,7 @@ origins = [
     "https://roadcop.store"
 ]
 
-mqtt_client.init_app(app)
+mqtt_client.init_app(fastapi_app)
 
 # CORS 설정
 fastapi_app.add_middleware(
