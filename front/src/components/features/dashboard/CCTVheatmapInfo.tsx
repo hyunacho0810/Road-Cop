@@ -23,7 +23,7 @@ export default function CCTVheatmapInfo() {
           {/* Horizontal bar with colored segments */}
           <div className="flex h-5 w-full overflow-hidden rounded-md shadow-sm">
             {heatmapLevels.map(({ color, level }) => (
-              <div key={level} className="flex-1 w-10" style={{ backgroundColor: color }} />
+              <div key={level} className="flex-1 w-8" style={{ backgroundColor: color }} />
             ))}
           </div>
 
