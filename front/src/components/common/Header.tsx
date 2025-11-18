@@ -1,10 +1,11 @@
-import { LogOut, Search, VideoIcon } from "lucide-react"
+import { LogOut, VideoIcon } from "lucide-react"
 import Typography from "@/components/ui/typography"
 import { useNavigate } from "react-router-dom"
 import { useState, useEffect } from "react"
 import { formatCurrentDateTime } from "@/utils/format"
 import { logout } from "@/api/auth"
 import { useAuthStore } from "@/stores/authStore"
+import ViolationSearchDialog from "@/components/features/search/ViolationSearchDialog"
 
 export default function Header() {
   const navigate = useNavigate()
@@ -14,11 +15,6 @@ export default function Header() {
   // CCTV 클릭 핸들러
   const goToDashboard = () => {
     navigate("/dashboard")
-  }
-
-  // 검색 클릭 핸들러
-  const goToSearch = () => {
-    navigate("/search")
   }
 
   // 로그아웃 클릭 핸들러
@@ -61,8 +57,7 @@ export default function Header() {
             <span className="sr-only">Dashboard</span>
           </div>
           <div>
-            <Search className="h-5 w-5 icon-btn-white" onClick={goToSearch} />
-            <span className="sr-only">검색</span>
+            <ViolationSearchDialog />
           </div>
           <div>
             <LogOut className="h-5 w-5 icon-btn-white" onClick={handleLogoutClick} />

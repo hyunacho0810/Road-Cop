@@ -10,7 +10,7 @@ interface VideoNoticeProps {
 export default function VideoNotice({ videoQrData }: Readonly<VideoNoticeProps>) {
   return (
     <div className="bg-default-white border border-gray-300 rounded-lg p-4">
-      <div className="flex flex-col gap-4 flex-1 min-w-0 w-full max-w-[60vw]">
+      <div className="flex flex-col gap-4 flex-1 min-w-0 w-full max-w-[80vw]">
         <InfoSection type="video-qr" videoQrData={videoQrData} />
         <div>
           <VideoSection title="단속 영상" videoSrc={videoQrData.videoUrl} />
