@@ -141,7 +141,7 @@ export default function ViolationSearchDialog() {
 
       {/* 결과 Dialog */}
       <Dialog open={isResultDialogOpen} onOpenChange={setIsResultDialogOpen}>
-        <DialogContent className="min-w-[70vw] min-h-[70vh] flex flex-col p-4">
+        <DialogContent className="min-w-[70vw] max-h-[95vh] overflow-y-auto rounded-lg flex flex-col p-4">
           {resultContent}
         </DialogContent>
       </Dialog>

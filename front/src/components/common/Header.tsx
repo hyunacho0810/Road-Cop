@@ -53,10 +53,6 @@ export default function Header() {
         </Typography>
         <div className="flex items-center gap-4">
           <div>
-            <VideoIcon className="h-5 w-5 icon-btn-white" onClick={goToDashboard} />
-            <span className="sr-only">Dashboard</span>
-          </div>
-          <div>
             <ViolationSearchDialog />
           </div>
           <div>
