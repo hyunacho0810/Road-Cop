@@ -63,21 +63,22 @@ def main():
         CameraConfig(
             camera_id="hls_test",
             camera_type="hls",
-            # source="https://utis.changwon.go.kr/live/video7.stream/playlist.m3u8",
-            source="https://its.jinju.go.kr/its/cctv/1000002175.stream/playlist.m3u8",  
+            source="https://utis.changwon.go.kr/live/video7.stream/playlist.m3u8",        # 창원 실시간
+            # source="https://its.jinju.go.kr/its/cctv/1000002175.stream/playlist.m3u8",      # 진주 실시간
+            #source= "https://strm4.spatic.go.kr/live/338.stream/playlist.m3u8",              # 역삼역 사거리 실시간
             site_id="jinju_001",
             cctv_id=cctv_id,
-            enabled=False,  # 테스트 시 비활성화
+            enabled=True,  # 테스트 시 비활성화
         ),
 
         # MP4 (테스트용)
         CameraConfig(
             camera_id="video_test",
             camera_type="mp4",
-            source="/home/roadcop/workspace/S13P31A302/emb/tests/fixtures/test8.mp4",
+            source="/home/roadcop/workspace/S13P31A302/emb/tests/fixtures/stopline.mp4",
             site_id="video_test",
             cctv_id=cctv_id,
-            enabled=True,  # MP4 테스트 활성화
+            enabled=False,  # MP4 테스트 활성화
         ),
     ]
 
