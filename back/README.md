@@ -8,7 +8,7 @@ Windows 11
 Python 3.9
 FastAPI
 uvicorn
-PostgreSQL
+PostgreSQL 15
 Redis
 AWS S3
 MQTT
@@ -25,20 +25,20 @@ MQTT
 │   ├── routers/            # API 라우트 정의
 │   │   ├── auth.py         # 인증 엔드포인트
 │   │   ├── dashboards.py   # 대시보드 엔드포인트
-│   │   ├── notices.py      # 알림 엔드포인트
-│   │   ├── violations.py   # 위반 관리 엔드포인트
+│   │   ├── notices.py      # 고지서 엔드포인트
+│   │   ├── violations.py   # 위반 이벤트 관리 엔드포인트
 │   │   └── violations_mqtt.py # MQTT 관련 위반 엔드포인트
 │   ├── schemas/            # 요청/응답 검증을 위한 Pydantic 모델
 │   │   ├── auth.py         # 인증 관련 스키마
-│   │   ├── base_schema.py  # 기본 스키마 클래스
+│   │   ├── base_schema.py  # camel case와 snake case를 자동 변환하는 기본 스키마 클래스
 │   │   ├── dashboard.py    # 대시보드 관련 스키마
-│   │   ├── notice.py       # 알림 관련 스키마
-│   │   └── violation.py    # 위반 관련 스키마
+│   │   ├── notice.py       # 고지서 관련 스키마
+│   │   └── violation.py    # 위반 이벤트 관련 스키마
 │   ├── services/           # 비즈니스 로직 및 외부 서비스 통합
 │   │   ├── s3_service.py   # AWS S3 통합
 │   │   └── video_transcoder.py # 비디오 트랜스코딩 서비스
 │   ├── schedulers/         # 예약된 작업
-│   │   └── cleaner.py      # 데이터 정리 작업
+│   │   └── cleaner.py      # S3 데이터 정리 작업
 │   ├── utils/              # 유틸리티 함수 및 헬퍼
 │   │   ├── auth_utils.py   # 인증 유틸리티
 │   │   ├── ip_utils.py     # IP 주소 유틸리티
