@@ -66,11 +66,17 @@ class IntersectionHandler:
         # 차량별 정지선 위 체류 기록
         self.stopline_dwell: Dict[int, Dict] = {}  # track_id -> {'start_frame': int, 'stopline_bbox': []}
 
+        # 🚀 최적화: 중복 위반 방지 (같은 track_id는 5초 내 1회만)
+        self.recent_tailgating_violations: Dict[int, float] = {}  # track_id -> last_violation_time
+        self.recent_stopline_violations: Dict[int, float] = {}  # track_id -> last_violation_time
+        self.violation_cooldown = 5.0  # 초
+
         print(f"🚦 IntersectionHandler 초기화")
         print(f"  - Dwell time: {dwell_time_threshold}초")
         print(f"  - Overlap threshold: {overlap_ratio_threshold}")
         print(f"  - Stopline overlap threshold: {stopline_overlap_threshold}")
         print(f"  - Stopline dwell time: {stopline_dwell_time}초")
+        print(f"  - 위반 중복 방지 쿨다운: {self.violation_cooldown}초")
     
     def process_frame(self,
                      tracks: List[Track],
@@ -139,30 +145,47 @@ class IntersectionHandler:
                 entry_time = self.vehicle_entry[track_id]['entry_time']
                 dwell_time = current_time - entry_time
 
-                # 위반 판단 (8초 이상 체류, 중복 위반 가능)
+                # 위반 판단 (5초 이상 체류)
                 if dwell_time >= self.dwell_time_threshold:
-                    violations.append({
-                        'track_id': track_id,
-                        'violation_type': ViolationType.TAILGATING,
-                        'frame_idx': frame_idx,
-                        'bbox': bbox,
-                        'confidence': 0.95,
-                        'metadata': {
-                            'dwell_time': dwell_time,
-                            'entry_frame': self.vehicle_entry[track_id]['entry_frame'],
-                            'intersection_zone': intersection_zone
-                        }
-                    })
+                    # 🚀 중복 방지: 이미 5초 이내에 위반 보고했는지 확인
+                    should_report = False
 
-                    # 위반 기록
-                    if track_id not in self.violation_history:
-                        self.violation_history[track_id] = []
-                    self.violation_history[track_id].append(frame_idx)
+                    if track_id not in self.recent_tailgating_violations:
+                        # 첫 위반 - 보고!
+                        should_report = True
+                    else:
+                        # 이미 위반 보고한 적 있음 - 쿨다운 시간 확인
+                        last_violation_time = self.recent_tailgating_violations[track_id]
+                        if current_time - last_violation_time >= self.violation_cooldown:
+                            # 쿨다운 지남 - 다시 보고!
+                            should_report = True
 
-                    print(f"🚨 꼬리물기 위반 감지!")
-                    print(f"  - Track ID: {track_id}")
-                    print(f"  - Frame: {frame_idx}")
-                    print(f"  - Dwell time: {dwell_time:.1f}초")
+                    if should_report:
+                        violations.append({
+                            'track_id': track_id,
+                            'violation_type': ViolationType.TAILGATING,
+                            'frame_idx': frame_idx,
+                            'bbox': bbox,
+                            'confidence': 0.95,
+                            'metadata': {
+                                'dwell_time': dwell_time,
+                                'entry_frame': self.vehicle_entry[track_id]['entry_frame'],
+                                'intersection_zone': intersection_zone
+                            }
+                        })
+
+                        # 위반 시간 기록
+                        self.recent_tailgating_violations[track_id] = current_time
+
+                        # 위반 기록
+                        if track_id not in self.violation_history:
+                            self.violation_history[track_id] = []
+                        self.violation_history[track_id].append(frame_idx)
+
+                        print(f"🚨 꼬리물기 위반 감지!")
+                        print(f"  - Track ID: {track_id}")
+                        print(f"  - Frame: {frame_idx}")
+                        print(f"  - Dwell time: {dwell_time:.1f}초")
             
             else:
                 # 교차로 밖으로 나감
@@ -221,29 +244,47 @@ class IntersectionHandler:
                         start_frame = self.stopline_dwell[track_id]['start_frame']
                         dwell_frames = frame_idx - start_frame
                         dwell_time = dwell_frames / self.fps
+                        current_time = frame_idx / self.fps
 
                         if dwell_time >= self.stopline_dwell_time:
-                            # 3초 이상 체류 - 위반!
-                            violation = {
-                                'track_id': track_id,
-                                'violation_type': ViolationType.STOP_LINE_VIOLATION,
-                                'frame_idx': frame_idx,
-                                'bbox': bbox,
-                                'confidence': 0.95,
-                                'metadata': {
-                                    'stopline_bbox': stopline_bbox,
-                                    'overlap_ratio': overlap,
-                                    'dwell_time': dwell_time,
-                                    'start_frame': start_frame
-                                }
-                            }
-                            violations.append(violation)
+                            # 🚀 중복 방지: 이미 5초 이내에 위반 보고했는지 확인
+                            should_report = False
 
-                            print(f"🚨 정지선 침범 위반!")
-                            print(f"  - Track ID: {track_id}")
-                            print(f"  - Frame: {frame_idx}")
-                            print(f"  - Dwell time: {dwell_time:.1f}초")
-                            print(f"  - Overlap: {overlap:.2%}")
+                            if track_id not in self.recent_stopline_violations:
+                                # 첫 위반 - 보고!
+                                should_report = True
+                            else:
+                                # 이미 위반 보고한 적 있음 - 쿨다운 시간 확인
+                                last_violation_time = self.recent_stopline_violations[track_id]
+                                if current_time - last_violation_time >= self.violation_cooldown:
+                                    # 쿨다운 지남 - 다시 보고!
+                                    should_report = True
+
+                            if should_report:
+                                # 3초 이상 체류 - 위반!
+                                violation = {
+                                    'track_id': track_id,
+                                    'violation_type': ViolationType.STOP_LINE_VIOLATION,
+                                    'frame_idx': frame_idx,
+                                    'bbox': bbox,
+                                    'confidence': 0.95,
+                                    'metadata': {
+                                        'stopline_bbox': stopline_bbox,
+                                        'overlap_ratio': overlap,
+                                        'dwell_time': dwell_time,
+                                        'start_frame': start_frame
+                                    }
+                                }
+                                violations.append(violation)
+
+                                # 위반 시간 기록
+                                self.recent_stopline_violations[track_id] = current_time
+
+                                print(f"🚨 정지선 침범 위반!")
+                                print(f"  - Track ID: {track_id}")
+                                print(f"  - Frame: {frame_idx}")
+                                print(f"  - Dwell time: {dwell_time:.1f}초")
+                                print(f"  - Overlap: {overlap:.2%}")
 
                     break  # 하나의 정지선만 체크
 

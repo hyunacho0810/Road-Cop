@@ -63,7 +63,8 @@ class RoadCopPipeline:
             vehicle_model_path=self.config['yolo']['vehicle_model_path'],
             crosswalk_model_path=self.config['yolo']['crosswalk_model_path'],
             device=self.config['yolo']['device'],
-            conf_threshold=self.config['yolo']['conf_threshold']
+            conf_threshold=self.config['yolo']['conf_threshold'],
+            crosswalk_every_n=self.config['yolo'].get('crosswalk_every_n', 3)  # 🚀 최적화
         )
 
         # --------------------------
@@ -148,9 +149,17 @@ class RoadCopPipeline:
         self.enable_visualization = self.config['violation'].get('enable_visualization', True)
         self.save_violation_frames = self.config['violation'].get('save_violation_frames', True)
 
+        # 🚀 최적화: SceneClassifier 호출 주기 (30프레임마다 = 2초마다)
+        self.scene_classify_interval = 30
+
+        # 🚀 최적화: 차선 검출 캐싱 (5프레임마다 = 약 0.33초마다)
+        self.lane_detect_interval = 5
+        self._cached_lanes = []  # 캐시된 차선 정보
+
         print("\n[8/8] 위반 감지 설정:")
         print(f"  - 최소 신뢰도: {self.min_violation_confidence}")
         print(f"  - 시각화: {'활성화' if self.enable_visualization else '비활성화'}")
+        print(f"  - 차선 검출 주기: {self.lane_detect_interval}프레임마다")
         print("\n" + "=" * 70)
         print("✅ 초기화 완료!")
         print("=" * 70)
@@ -194,9 +203,13 @@ class RoadCopPipeline:
         result['tracks'] = [t.to_dict() for t in tracks]
 
         # ---------------------
-        # 3. 씬 분류
+        # 3. 씬 분류 (🚀 최적화: 30프레임마다만 실행)
         # ---------------------
-        scene_type = self.scene_classifier.classify(crosswalks)
+        if self.frame_idx % self.scene_classify_interval == 0:
+            scene_type = self.scene_classifier.classify(crosswalks)
+        else:
+            # 이전 분류 결과 재사용
+            scene_type = self.scene_classifier.current_scene
         result['scene_type'] = scene_type
 
         violations = []
@@ -216,17 +229,25 @@ class RoadCopPipeline:
         # 일반 도로 모드
         # =====================================================================
         else:
-            lane_lines = self.lane_detector.detect(frame)
+            # 🚀 최적화: 차선 검출 캐싱 (5프레임마다만 실행)
+            if self.frame_idx % self.lane_detect_interval == 0:
+                lane_lines = self.lane_detector.detect(frame)
 
-            lanes = []
-            for i, lane_data in enumerate(lane_lines):
-                lanes.append(
-                    LaneInfo(
-                        lane_id=i,
-                        points=lane_data["points"],
-                        lane_type=lane_data["lane_type"]
+                lanes = []
+                for i, lane_data in enumerate(lane_lines):
+                    lanes.append(
+                        LaneInfo(
+                            lane_id=i,
+                            points=lane_data["points"],
+                            lane_type=lane_data["lane_type"]
+                        )
                     )
-                )
+                # 캐시 업데이트
+                self._cached_lanes = lanes
+            else:
+                # 캐시된 차선 사용
+                lanes = self._cached_lanes
+
             result["lanes"] = [
                 {
                     "lane_id": l.lane_id,

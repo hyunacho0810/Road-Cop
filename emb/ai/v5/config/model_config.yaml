@@ -9,6 +9,8 @@ yolo:
   device: "cuda" # Use CUDA for GPU acceleration on Jetson Orin Nano
   conf_threshold: 0.3
   iou_threshold: 0.5
+  # 🚀 최적화: 횡단보도/정지선 검출 주기 (N프레임마다 1회, 나머지는 캐시 사용)
+  crosswalk_every_n: 5  # 5프레임마다 = 약 0.33초마다 (15 FPS 기준)
 
 # Lane Detection (U-Net Segmentation)
 lane:
