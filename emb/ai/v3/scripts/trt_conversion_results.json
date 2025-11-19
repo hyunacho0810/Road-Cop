@@ -1,0 +1,17 @@
+[
+  {
+    "name": "YOLO Vehicle Detection",
+    "status": "SKIPPED",
+    "trt_path": "/home/roadcop/workspace/S13P31A302/emb/ai/v3/checkpoints/car_detect/yolov8n.trt"
+  },
+  {
+    "name": "YOLO Crosswalk Detection",
+    "status": "SUCCESS",
+    "trt_path": "/home/roadcop/workspace/S13P31A302/emb/ai/v3/checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.trt"
+  },
+  {
+    "name": "Lane Segmentation (U-Net)",
+    "status": "SKIPPED",
+    "trt_path": "/home/roadcop/workspace/S13P31A302/emb/ai/v3/checkpoints/line_detect/lane_seg_epoch40.trt"
+  }
+]

@@ -93,3 +93,5 @@ htmlcov/
 
 # Alembic
 alembic/versions/*.pyc
+
+outputs/

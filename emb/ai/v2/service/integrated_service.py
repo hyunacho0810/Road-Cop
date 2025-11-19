@@ -161,10 +161,10 @@ class CameraProcessor:
                 self.stats['total_frames'] += 1
                 self._frame_idx += 1
 
-                # 1) 프레임 스킵 (데시메이션)
-                if self.frame_skip_n and (self._frame_idx % (self.frame_skip_n + 1) != 0):
-                    self.stats['dropped_decimation'] += 1
-                    continue
+                # # 1) 프레임 스킵 (데시메이션)
+                # if self.frame_skip_n and (self._frame_idx % (self.frame_skip_n + 1) != 0):
+                #     self.stats['dropped_decimation'] += 1
+                #     continue
 
                 # 2) 목표 Enqueue FPS 제한 (선택)
                 if self.target_enqueue_fps:
