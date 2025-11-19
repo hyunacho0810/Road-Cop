@@ -33,6 +33,15 @@ scheduler = BackgroundScheduler(timezone="Asia/Seoul")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # ---- MQTT 연결 ----
+    # try:
+    #     logger.info("🚀 MQTT connection() 호출 시도")
+    #     await mqtt_client.connection()  # ⭐ fastapi-mqtt 공식 예제
+    #     logger.info("✅ MQTT connection() 호출 완료 (브로커 접속 시도 중)")
+    # except Exception as e:
+    #     logger.error(f"❌ MQTT connection() 실패: {e}", exc_info=True)
+
+
     # ---- 스케줄러 작업 등록 ----
     # S3에 저장된 파일 삭제: 매일 00:00 KST
     scheduler.add_job(
@@ -57,7 +66,13 @@ async def lifespan(app: FastAPI):
     scheduler.shutdown()
     logger.info("Scheduler ended")
 
-app = FastAPI(lifespan=lifespan)
+    # ---- MQTT 연결 종료 ----
+    # try:
+    #     await mqtt_client.client.disconnect()
+    #     logger.info("🔌 MQTT client.disconnect() 완료")
+    # except Exception as e:
+    #     logger.error(f"❌ MQTT disconnect 실패: {e}", exc_info=True)
+
 fastapi_app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs" if ENV == "development" else None,
@@ -76,8 +91,6 @@ origins = [
     "https://k13a302.p.ssafy.io",
     "https://roadcop.store"
 ]
-
-mqtt_client.init_app(app)
 
 # CORS 설정
 fastapi_app.add_middleware(
