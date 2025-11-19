@@ -130,8 +130,8 @@ class LaneDetector:
         fps: int = 15,
         video_duration: Optional[float] = None,
         use_improved_polyline: bool = True,
-        use_adaptive_caching: bool = True,
-        cache_validation_interval: int = 10,
+        use_adaptive_caching: bool = False,  # adaptive caching 비활성화
+        cache_validation_interval: int = 3,  # 검증 간격 단축 (10 -> 3)
         device: str = "cuda"
     ):
         self.confidence_threshold = confidence_threshold
@@ -165,18 +165,21 @@ class LaneDetector:
             'yellow_dotted'
         ]
 
-        # Stabilizer
+        # Stabilizer (고정 CCTV용: 처음 1초만 calibration 후 고정)
         self.temporal_stabilizer = None
         self.fixed_camera_stabilizer = None
         if self.use_stabilization:
-            self.temporal_stabilizer = TemporalLaneStabilizer(
-                fps=fps,
-                video_duration=video_duration,
-                confidence_threshold=0.6
-            )
+            # TemporalStabilizer 비활성화 (고정 차선만 사용)
+            # self.temporal_stabilizer = TemporalLaneStabilizer(
+            #     fps=fps,
+            #     video_duration=video_duration,
+            #     buffer_seconds=4.0,
+            #     confidence_threshold=0.5
+            # )
             self.fixed_camera_stabilizer = FixedCameraLaneStabilizer(
-                calibration_frames=min(20, int(fps * 1.5)),
-                deviation_threshold=50.0
+                calibration_frames=int(fps * 1),  # 1초 동안 calibration (15 프레임)
+                deviation_threshold=80.0,
+                min_lane_count=2  # 최소 2개 차선이 보이는 프레임만 사용 (차량 간섭 필터)
             )
 
         print("✓ LaneDetector Ready")
@@ -243,26 +246,9 @@ class LaneDetector:
                 lanes.append({"points": scaled, "lane_type": lane_type})
 
         # ----------------------------
-        # Stabilization
+        # Stabilization (고정 CCTV: FixedCamera만 사용)
         # ----------------------------
-        if self.use_stabilization:
+        if self.use_stabilization and self.fixed_camera_stabilizer:
             lanes = self.fixed_camera_stabilizer.update(lanes)
-            conf = min(1.0, len(lanes) / 6.0)
-            lanes = self.temporal_stabilizer.update(lanes, conf)
-
-            if self.use_adaptive_caching and not self.cache_active:
-                if self.fixed_camera_stabilizer.is_calibrated:
-                    self.cache_active = True
-                    self.cached_lanes = lanes
-                    print(f"Adaptive caching ON (frame={self.frame_counter})")
-
-            elif self.use_adaptive_caching and self.cache_active:
-                dev = self.fixed_camera_stabilizer._calculate_deviation(lanes, self.cached_lanes)
-                if dev > self.fixed_camera_stabilizer.deviation_threshold:
-                    print(f"Recalibration (dev={dev:.1f}px)")
-                    self.cache_active = False
-                    self.fixed_camera_stabilizer.reset()
-                else:
-                    self.cached_lanes = lanes
 
         return lanes

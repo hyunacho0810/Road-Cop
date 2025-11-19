@@ -170,9 +170,9 @@ class NormalRoadHandler:
                 print(f"  🔄 차선 변경: Track {track_id}, Lane {prev_lane} → {lane_id}")
 
                 # Type 4: 2개 차로 연속변경 체크
-                # violation = self._check_double_lane_change(track_id, frame_idx, bbox)
-                # if violation:
-                #     violations.append(violation)
+                violation = self._check_double_lane_change(track_id, frame_idx, bbox)
+                if violation:
+                    violations.append(violation)
 
             # 2. 차선 물기 감지 (Type 3)
             if distance <= self.lane_distance_threshold:
@@ -210,17 +210,17 @@ class NormalRoadHandler:
                 state['straddle_start_frame'] = None
 
             # 3. 중앙선 침범 감지 (Type 5)
-            # center_line_violation = self._check_center_line_violation(track_id, bbox, lanes, frame_idx)
-            # if center_line_violation:
-            #     violations.append(center_line_violation)
-            #     print(f"🚨 중앙선 침범 위반!")
-            #     print(f"  - Track ID: {track_id}")
-            #     print(f"  - Intrusion ratio: {center_line_violation['metadata']['intrusion_ratio']:.2%}")
+            center_line_violation = self._check_center_line_violation(track_id, bbox, lanes, frame_idx)
+            if center_line_violation:
+                violations.append(center_line_violation)
+                print(f"🚨 중앙선 침범 위반!")
+                print(f"  - Track ID: {track_id}")
+                print(f"  - Intrusion ratio: {center_line_violation['metadata']['intrusion_ratio']:.2%}")
 
-            # # 상태 업데이트
-            # state['previous_lane_id'] = prev_lane
-            # state['current_lane_id'] = lane_id
-            # state['last_update_frame'] = frame_idx
+            # 상태 업데이트
+            state['previous_lane_id'] = prev_lane
+            state['current_lane_id'] = lane_id
+            state['last_update_frame'] = frame_idx
 
         # 4. 동시 차로변경 체크 (Type 2)
         # simultaneous_violations = self._check_simultaneous_lane_change(frame_idx, tracks)

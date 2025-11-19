@@ -74,6 +74,7 @@ class OutputGenerator:
                             violation_event: Dict,
                             violation_frame: np.ndarray,
                             clip_frames: List[np.ndarray],
+                            clip_tracks: List[List] = None,
                             violation_track_id: int = None) -> Dict:
         """
         모든 산출물 생성
@@ -82,7 +83,8 @@ class OutputGenerator:
             violation_event: 위반 이벤트 정보
             violation_frame: 위반 순간 프레임
             clip_frames: 4초 영상 프레임들
-            violation_track_id: 위반 차량 track ID (블러 처리에 사용)
+            clip_tracks: 각 프레임의 track 정보
+            violation_track_id: 위반 차량 track ID
 
         Returns:
             output_paths: 생성된 파일 경로들
@@ -94,43 +96,43 @@ class OutputGenerator:
 
         if violation_track_id is None:
             violation_track_id = track_id
-        
+
         # 파일명 생성
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         prefix = f"violation_{track_id}_{violation_type}_{timestamp}"
-        
+
         output_paths = {}
-        
+
         # 1. 위반 순간 이미지
         violation_image_path = self._save_violation_image(
             violation_frame, bbox, prefix
         )
         output_paths['violation_image'] = str(violation_image_path)
-        
+
         # 2. 4초 영상
         video_path = self._save_video_clip(
-            clip_frames, prefix
+            clip_frames, clip_tracks, violation_track_id, prefix
         )
         output_paths['video_clip'] = str(video_path)
-        
+
         # 3. 차량 확대 + 동승자 마스킹
         vehicle_crop_path = self._save_vehicle_crop_with_mask(
             violation_frame, bbox, prefix
         )
         output_paths['vehicle_crop'] = str(vehicle_crop_path)
-        
+
         # 4. 번호판 확대 + 인식
         plate_crop_path, plate_number = self._save_plate_crop(
             violation_frame, bbox, prefix
         )
         output_paths['plate_crop'] = str(plate_crop_path)
-        
+
         # 5. JSON 메타데이터
         json_path = self._save_json_metadata(
             violation_event, plate_number, output_paths, prefix
         )
         output_paths['json'] = str(json_path)
-        
+
         return output_paths
     
     def _save_violation_image(self,
@@ -164,12 +166,16 @@ class OutputGenerator:
     
     def _save_video_clip(self,
                         frames: List[np.ndarray],
+                        tracks_list: List[List],
+                        violation_track_id: int,
                         prefix: str) -> Path:
         """
-        2. 4초 영상 저장 (앞 2초 + 뒤 2초)
+        2. 4초 영상 저장 (앞 2초 + 뒤 2초) - 위반 차량에 빨간 bbox 표시
 
         Args:
             frames: 프레임 리스트
+            tracks_list: 각 프레임의 track 정보
+            violation_track_id: 위반 차량 track ID
             prefix: 파일명 prefix
         """
         if len(frames) == 0:
@@ -185,9 +191,43 @@ class OutputGenerator:
 
         print(f"🎬 영상 생성 중...")
 
-        for frame in frames:
-            # 원본 프레임 그대로 저장 (블러 처리 제거)
-            writer.write(frame)
+        # tracks_list가 없으면 빈 리스트로 채움
+        if tracks_list is None:
+            tracks_list = [[] for _ in frames]
+
+        # frames와 tracks_list 길이 맞추기
+        while len(tracks_list) < len(frames):
+            tracks_list.append([])
+
+        for frame, tracks in zip(frames, tracks_list):
+            # 프레임 복사
+            output_frame = frame.copy()
+
+            # 위반 차량 찾아서 빨간 bbox 그리기
+            for track in tracks:
+                # track이 dict인지 객체인지 확인
+                if isinstance(track, dict):
+                    track_id = track['track_id']
+                    bbox = track['bbox']
+                else:
+                    track_id = track.track_id
+                    bbox = track.bbox
+
+                # 위반 차량인 경우만 빨간 bbox 그리기
+                if track_id == violation_track_id:
+                    x1, y1, x2, y2 = [int(v) for v in bbox]
+
+                    # 경계 체크
+                    x1 = max(0, x1)
+                    y1 = max(0, y1)
+                    x2 = min(w, x2)
+                    y2 = min(h, y2)
+
+                    # 빨간색 bbox
+                    cv2.rectangle(output_frame, (x1, y1), (x2, y2), (0, 0, 255), 3)
+                    break
+
+            writer.write(output_frame)
 
         writer.release()
 

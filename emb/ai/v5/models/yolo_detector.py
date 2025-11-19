@@ -62,6 +62,12 @@ class YOLODetector:
         self._cached_crosswalks: List[Dict] = []
         self._cached_stoplines: List[Dict] = []
 
+        # 고정 CCTV용: 횡단보도/정지선을 초기에 고정
+        self._fixed_crosswalks: Optional[List[Dict]] = None
+        self._fixed_stoplines: Optional[List[Dict]] = None
+        self._calibration_complete = False
+        self._calibration_frames_needed = 90  # 6초 동안 수집 (15 FPS 기준)
+
         # 모델 로드 (predict 전용으로만 사용)
         print(f"차량 모델 로드: {self.vehicle_path}  (runtime={self.vehicle_rt})")
         self.vehicle_model = YOLO(str(self.vehicle_path), task="detect")
@@ -120,15 +126,30 @@ class YOLODetector:
         vehicles = self._parse_boxes(vres, allow_ids=set(self.vehicle_class_ids.keys()), names=self.vehicle_names,
                                      map_vehicle=True)
 
-        # 횡단보도/정지선 결과 파싱 또는 캐시
-        if run_crosswalk:
-            cw, sl = self._parse_crosswalk_stopline(cres)
-            self._cached_crosswalks = cw
-            self._cached_stoplines = sl
-            crosswalks, stoplines = cw, sl
+        # 횡단보도/정지선 결과: calibration 완료 후엔 고정된 값 사용
+        if self._calibration_complete:
+            # Calibration 완료: 고정된 횡단보도/정지선 사용
+            crosswalks = self._fixed_crosswalks if self._fixed_crosswalks else []
+            stoplines = self._fixed_stoplines if self._fixed_stoplines else []
         else:
-            crosswalks = list(self._cached_crosswalks)
-            stoplines = list(self._cached_stoplines)
+            # Calibration 중: 실시간 검출 또는 캐시 사용
+            if run_crosswalk:
+                cw, sl = self._parse_crosswalk_stopline(cres)
+                self._cached_crosswalks = cw
+                self._cached_stoplines = sl
+                crosswalks, stoplines = cw, sl
+
+                # Calibration 기간 종료 시 고정
+                if self._frame_idx >= self._calibration_frames_needed:
+                    self._fixed_crosswalks = list(cw)
+                    self._fixed_stoplines = list(sl)
+                    self._calibration_complete = True
+                    print(f"🎯 횡단보도/정지선 고정 완료 (frame={self._frame_idx})")
+                    print(f"  - 횡단보도: {len(self._fixed_crosswalks)}개")
+                    print(f"  - 정지선: {len(self._fixed_stoplines)}개")
+            else:
+                crosswalks = list(self._cached_crosswalks)
+                stoplines = list(self._cached_stoplines)
 
         self._frame_idx += 1
         return vehicles, crosswalks, stoplines

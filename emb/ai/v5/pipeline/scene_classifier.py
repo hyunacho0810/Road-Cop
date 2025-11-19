@@ -32,20 +32,20 @@ class SceneClassifier:
             scene_type: "intersection" or "normal_road"
         """
         # 디버그: 횡단보도 개수 출력
-        print(f"[Scene] crosswalk count = {len(crosswalks)}")
+        # print(f"[Scene] crosswalk count = {len(crosswalks)}")
 
         # 단순 로직: 횡단보도 2개 이상이면 교차로
         if len(crosswalks) >= self.min_crosswalks:
             self.current_scene = "intersection"
             # 모든 횡단보도를 포함하는 사각형 영역 계산
             self.intersection_zone = self._compute_simple_zone(crosswalks)
-            print(f"[Scene] → Intersection detected (횡단보도 {len(crosswalks)}개)")
-            print(f"[Scene] → Intersection zone: {self.intersection_zone}")
+            # print(f"[Scene] → Intersection detected (횡단보도 {len(crosswalks)}개)")
+            # print(f"[Scene] → Intersection zone: {self.intersection_zone}")
         else:
             self.current_scene = "normal_road"
             self.intersection_zone = None
             self.crosswalk_groups = []
-            print(f"[Scene] → Normal road (횡단보도 {len(crosswalks)}개)")
+            # print(f"[Scene] → Normal road (횡단보도 {len(crosswalks)}개)")
 
         return self.current_scene
     

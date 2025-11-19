@@ -305,14 +305,17 @@ class FixedCameraLaneStabilizer:
 
     def __init__(self,
                  calibration_frames: int = 20,
-                 deviation_threshold: float = 50.0):
+                 deviation_threshold: float = 50.0,
+                 min_lane_count: int = 2):
         """
         Args:
             calibration_frames: 캘리브레이션에 사용할 프레임 수
             deviation_threshold: 기준 차선과의 최대 허용 편차 (픽셀)
+            min_lane_count: calibration에 사용할 최소 차선 개수 (차량 간섭 필터)
         """
         self.calibration_frames = calibration_frames
         self.deviation_threshold = deviation_threshold
+        self.min_lane_count = min_lane_count
 
         # 캘리브레이션 데이터
         self.calibration_buffer = []
@@ -326,6 +329,7 @@ class FixedCameraLaneStabilizer:
         print(f"✓ FixedCameraLaneStabilizer 초기화")
         print(f"  - Calibration frames: {calibration_frames}")
         print(f"  - Deviation threshold: {deviation_threshold}px")
+        print(f"  - Min lane count: {min_lane_count} (차량 간섭 필터)")
 
     def update(self, current_lanes: List[Dict]) -> List[Dict]:
         """
@@ -341,7 +345,8 @@ class FixedCameraLaneStabilizer:
 
         # 캘리브레이션 단계
         if not self.is_calibrated:
-            if len(current_lanes) > 0:
+            # 차량 간섭 필터: 차선이 충분히 검출된 프레임만 사용
+            if len(current_lanes) >= self.min_lane_count:
                 self.calibration_buffer.append(current_lanes)
 
             if len(self.calibration_buffer) >= self.calibration_frames:
@@ -349,22 +354,9 @@ class FixedCameraLaneStabilizer:
 
             return current_lanes
 
-        # 캘리브레이션 완료 후: 기준 차선과 비교
-        if len(current_lanes) == 0:
-            # 차선 검출 실패 → 기준 차선 사용
-            self.reference_used_count += 1
-            return self.reference_lanes if self.reference_lanes else []
-
-        # 현재 차선과 기준 차선의 편차 계산
-        deviation = self._calculate_deviation(current_lanes, self.reference_lanes)
-
-        if deviation > self.deviation_threshold:
-            # 편차가 너무 크면 기준 차선 사용
-            self.reference_used_count += 1
-            return self.reference_lanes
-        else:
-            # 편차가 적으면 현재 차선과 기준 차선을 부드럽게 혼합
-            return self._blend_with_reference(current_lanes, self.reference_lanes, alpha=0.7)
+        # 캘리브레이션 완료 후: 항상 기준 차선 사용 (고정 CCTV)
+        self.reference_used_count += 1
+        return self.reference_lanes if self.reference_lanes else current_lanes
 
     def _calibrate(self):
         """캘리브레이션 수행 (기준 차선 설정)"""
@@ -492,23 +484,114 @@ class FixedCameraLaneStabilizer:
 
         return total_deviation / num_pairs if num_pairs > 0 else float('inf')
 
-    def _blend_with_reference(self, current_lanes: List[Dict], reference_lanes: List[Dict], alpha: float = 0.7) -> List[Dict]:
+    def _blend_with_reference(self, current_lanes: List[Dict], reference_lanes: List[Dict], alpha: float = 0.3) -> List[Dict]:
         """
         현재 차선과 기준 차선을 가중 평균
 
         Args:
             current_lanes: 현재 차선들
             reference_lanes: 기준 차선들
-            alpha: 현재 차선의 가중치 (0~1)
+            alpha: 현재 차선의 가중치 (0~1) - 낮을수록 reference 차선에 가까움
 
         Returns:
             blended_lanes: 혼합된 차선들
         """
-        if reference_lanes is None:
+        if reference_lanes is None or len(reference_lanes) == 0:
             return current_lanes
 
-        # 간단한 버전: 현재 차선 사용 (추후 개선 가능)
-        return current_lanes
+        if len(current_lanes) == 0:
+            return reference_lanes
+
+        # 차선 매칭: 각 현재 차선마다 가장 가까운 reference 차선 찾기
+        blended_lanes = []
+
+        for curr_lane in current_lanes:
+            curr_points = np.array(curr_lane['points'])
+            if len(curr_points) == 0:
+                continue
+
+            # 가장 가까운 reference 차선 찾기
+            min_dist = float('inf')
+            best_ref_lane = None
+
+            for ref_lane in reference_lanes:
+                ref_points = np.array(ref_lane['points'])
+                if len(ref_points) == 0:
+                    continue
+
+                # 두 차선의 중심점 거리 계산
+                curr_center = curr_points.mean(axis=0)
+                ref_center = ref_points.mean(axis=0)
+                dist = np.linalg.norm(curr_center - ref_center)
+
+                if dist < min_dist:
+                    min_dist = dist
+                    best_ref_lane = ref_lane
+
+            # 매칭된 reference 차선이 있으면 blending
+            if best_ref_lane is not None and min_dist < 150:  # 150px 이내만 매칭
+                blended_points = self._blend_lane_points(
+                    curr_points,
+                    np.array(best_ref_lane['points']),
+                    alpha
+                )
+
+                blended_lanes.append({
+                    'points': blended_points,
+                    'lane_type': curr_lane['lane_type']  # 현재 차선 타입 유지
+                })
+            else:
+                # 매칭 안되면 현재 차선 사용
+                blended_lanes.append(curr_lane)
+
+        return blended_lanes
+
+    def _blend_lane_points(self, points1: np.ndarray, points2: np.ndarray, alpha: float) -> List[Tuple[float, float]]:
+        """
+        두 차선의 포인트를 가중 평균
+
+        Args:
+            points1: 현재 차선 포인트 (N, 2)
+            points2: 기준 차선 포인트 (M, 2)
+            alpha: points1의 가중치
+
+        Returns:
+            blended_points: 혼합된 포인트들
+        """
+        if len(points1) == 0:
+            return [(p[0], p[1]) for p in points2]
+        if len(points2) == 0:
+            return [(p[0], p[1]) for p in points1]
+
+        # Y 범위 계산
+        y_min = max(points1[:, 1].min(), points2[:, 1].min())
+        y_max = min(points1[:, 1].max(), points2[:, 1].max())
+
+        if y_max <= y_min:
+            return [(p[0], p[1]) for p in points1]
+
+        # Y 값을 일정 간격으로 샘플링
+        num_samples = min(50, int(y_max - y_min) // 5)
+        if num_samples < 5:
+            return [(p[0], p[1]) for p in points1]
+
+        y_samples = np.linspace(y_min, y_max, num_samples)
+        blended_points = []
+
+        for y in y_samples:
+            # points1에서 y에 가장 가까운 점 찾기
+            idx1 = np.abs(points1[:, 1] - y).argmin()
+            x1 = points1[idx1, 0]
+
+            # points2에서 y에 가장 가까운 점 찾기
+            idx2 = np.abs(points2[:, 1] - y).argmin()
+            x2 = points2[idx2, 0]
+
+            # 가중 평균
+            x_blended = alpha * x1 + (1 - alpha) * x2
+            blended_points.append((x_blended, y))
+
+        return blended_points
 
     def reset(self):
         """초기화"""

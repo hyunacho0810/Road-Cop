@@ -91,7 +91,9 @@ class RoadCopPipeline:
         # 4. 씬 분류기
         # --------------------------
         print("\n[4/8] 씬 분류기 초기화...")
-        self.scene_classifier = SceneClassifier()
+        self.scene_classifier = SceneClassifier(
+            min_crosswalks=self.config['scene'].get('min_crosswalks', 2)
+        )
 
         # --------------------------
         # 5. 위반 핸들러
@@ -125,8 +127,8 @@ class RoadCopPipeline:
         print("\n[7/8] 프레임 버퍼, 미래 프레임 수집기, 산출물 생성기 초기화...")
 
         video_cfg = self.config.get("video", {})
-        buffer_sec = video_cfg.get("buffer_seconds", 3.0)
-        future_sec = video_cfg.get("future_seconds", 3.0)
+        buffer_sec = video_cfg.get("buffer_seconds", 5.0)
+        future_sec = video_cfg.get("future_seconds", 5.0)
 
         self.frame_buffer = FrameBuffer(buffer_seconds=buffer_sec, fps=self.fps)
         self.future_collector = FutureFrameCollector(fps=self.fps, collect_seconds=future_sec)
@@ -152,14 +154,15 @@ class RoadCopPipeline:
         # 🚀 최적화: SceneClassifier 호출 주기 (30프레임마다 = 2초마다)
         self.scene_classify_interval = 30
 
-        # 🚀 최적화: 차선 검출 캐싱 (5프레임마다 = 약 0.33초마다)
-        self.lane_detect_interval = 5
+        # 🚀 최적화: 차선 검출 캐싱 (3프레임마다 = 약 0.2초마다)
+        self.lane_detect_interval = 3
         self._cached_lanes = []  # 캐시된 차선 정보
+        self._previous_scene_type = "normal_road"  # 이전 프레임의 scene type
 
         print("\n[8/8] 위반 감지 설정:")
         print(f"  - 최소 신뢰도: {self.min_violation_confidence}")
         print(f"  - 시각화: {'활성화' if self.enable_visualization else '비활성화'}")
-        print(f"  - 차선 검출 주기: {self.lane_detect_interval}프레임마다")
+        print(f"  - 차선 검출 주기: {self.lane_detect_interval}프레임마다 (약 {self.lane_detect_interval/self.fps:.2f}초)")
         print("\n" + "=" * 70)
         print("✅ 초기화 완료!")
         print("=" * 70)
@@ -184,11 +187,6 @@ class RoadCopPipeline:
         }
 
         # ---------------------
-        # 프레임 버퍼 저장
-        # ---------------------
-        self.frame_buffer.add_frame(frame, self.frame_idx)
-
-        # ---------------------
         # 1. YOLO 검출
         # ---------------------
         vehicles, crosswalks, stoplines = self.yolo.detect(frame)
@@ -203,33 +201,57 @@ class RoadCopPipeline:
         result['tracks'] = [t.to_dict() for t in tracks]
 
         # ---------------------
-        # 3. 씬 분류 (🚀 최적화: 30프레임마다만 실행)
+        # 프레임 버퍼 저장 (track 정보와 함께)
         # ---------------------
-        if self.frame_idx % self.scene_classify_interval == 0:
-            scene_type = self.scene_classifier.classify(crosswalks)
-        else:
-            # 이전 분류 결과 재사용
-            scene_type = self.scene_classifier.current_scene
+        self.frame_buffer.add_frame(frame, self.frame_idx, tracks)
+
+        # ---------------------
+        # 3. 씬 분류 (매 프레임마다 실행 - 차선 검출 skip을 위해 필수)
+        # ---------------------
+        scene_type = self.scene_classifier.classify(crosswalks)
         result['scene_type'] = scene_type
 
         violations = []
 
         # =====================================================================
-        # 교차로 모드
+        # Scene 전환 감지 및 처리
+        # =====================================================================
+        if self._previous_scene_type != scene_type:
+            print(f"🔄 Scene 전환: {self._previous_scene_type} → {scene_type} (frame={self.frame_idx})")
+
+            if scene_type == "intersection":
+                # 교차로 진입: 차선 캐시 및 stabilizer history 초기화
+                print("  ⚠️  교차로 진입: 차선 정보 초기화")
+                self._cached_lanes = []
+                # Stabilizer history 리셋
+                if hasattr(self.lane_detector, 'fixed_camera_stabilizer') and self.lane_detector.fixed_camera_stabilizer:
+                    if hasattr(self.lane_detector.fixed_camera_stabilizer, 'calibration_buffer'):
+                        # Calibration 완료 후라면 reference는 유지하되, frame_count만 리셋
+                        pass  # Reference lane은 유지 (CCTV 고정이므로)
+
+            self._previous_scene_type = scene_type
+
+        # =====================================================================
+        # 교차로 모드 (횡단보도 2개 이상)
         # =====================================================================
         if scene_type == "intersection":
             intersection_zone = self.scene_classifier.intersection_zone
 
+            # 🚨 교차로 모드에서는 차선 검출 모델 실행 안 함!
+            # YOLO(횡단보도, 정지선)만 사용
             viols = self.intersection_handler.process_frame(
                 tracks, intersection_zone, self.frame_idx, stoplines
             )
             violations.extend(viols)
 
+            # 교차로에서는 차선 정보 없음
+            lanes = []
+
         # =====================================================================
         # 일반 도로 모드
         # =====================================================================
         else:
-            # 🚀 최적화: 차선 검출 캐싱 (5프레임마다만 실행)
+            # 🚀 최적화: 차선 검출 캐싱 (3프레임마다만 실행)
             if self.frame_idx % self.lane_detect_interval == 0:
                 lane_lines = self.lane_detector.detect(frame)
 
@@ -248,27 +270,28 @@ class RoadCopPipeline:
                 # 캐시된 차선 사용
                 lanes = self._cached_lanes
 
-            result["lanes"] = [
-                {
-                    "lane_id": l.lane_id,
-                    "points": l.points,
-                    "lane_type": l.lane_type,
-                    "line_type": l.line_type,
-                    "line_color": l.line_color
-                }
-                for l in lanes
-            ]
-
-            # Type 1~5
+            # Type 1~5 (차선 위반)
             viols = self.normal_road_handler.process_frame(tracks, lanes, self.frame_idx)
             violations.extend(viols)
 
-            # Type 6 (정지선 침범)
+            # Type 6 (정지선 침범) - 횡단보도 1개 이상일 때만
             if len(crosswalks) >= 1:
                 sl_viols = self.intersection_handler.process_frame(
                     tracks, None, self.frame_idx, stoplines
                 )
                 violations.extend(sl_viols)
+
+        # lanes 결과 설정 (교차로에서는 빈 리스트)
+        result["lanes"] = [
+            {
+                "lane_id": l.lane_id,
+                "points": l.points,
+                "lane_type": l.lane_type,
+                "line_type": l.line_type,
+                "line_color": l.line_color
+            }
+            for l in lanes
+        ]
 
         # =====================================================================
         # 위반 필터링 + 트래킹 + future collector 연결
@@ -296,15 +319,10 @@ class RoadCopPipeline:
             violation_id = self.future_collector.start_collection(self.frame_idx)
             viol["violation_id"] = violation_id
 
-            vis_frame = (
-                self._visualize_violation(frame.copy(), viol, tracks, lanes if scene_type == "normal_road" else [])
-                if self.enable_visualization
-                else frame.copy()
-            )
-
+            # 위반 이미지는 원본 프레임 사용 (시각화 제거)
             self.pending_outputs[violation_id] = {
                 "violation": viol,
-                "violation_frame": vis_frame
+                "violation_frame": frame.copy()
             }
 
         result["violations"] = filtered_violations
@@ -321,9 +339,9 @@ class RoadCopPipeline:
             result['visualization'] = vis_frame
 
         # =====================================================================
-        # 미래 프레임 수집
+        # 미래 프레임 수집 (track 정보와 함께)
         # =====================================================================
-        self.future_collector.add_frame(frame, self.frame_idx)
+        self.future_collector.add_frame(frame, self.frame_idx, tracks)
 
         # =====================================================================
         # 산출물 생성
@@ -352,7 +370,7 @@ class RoadCopPipeline:
 
             violation_frame_idx = info['violation']['frame_idx']
 
-            clip_frames = self.frame_buffer.get_violation_clip(
+            clip_frames, clip_tracks = self.frame_buffer.get_violation_clip(
                 violation_frame_idx,
                 future_frames
             )
@@ -361,6 +379,7 @@ class RoadCopPipeline:
                 violation_event=info['violation'],
                 violation_frame=info['violation_frame'],
                 clip_frames=clip_frames,
+                clip_tracks=clip_tracks,
                 violation_track_id=info['violation']['track_id']
             )
 
@@ -405,32 +424,32 @@ class RoadCopPipeline:
             cv2.putText(vis_frame, "Stopline", (x1, y1 - 5),
                        cv2.FONT_HERSHEY_SIMPLEX, 0.5, (0, 255, 255), 2)
 
-        # 3. 차선 그리기 (polyline) - 비활성화
-        # for lane in lanes:
-        #     if isinstance(lane, dict):
-        #         points = lane['points']
-        #         line_color = lane.get('line_color', '백색')
-        #         line_type = lane.get('line_type', '실선')
-        #     else:  # LaneInfo 객체
-        #         points = lane.points
-        #         line_color = lane.line_color
-        #         line_type = lane.line_type
+        # 3. 차선 그리기 (polyline)
+        for lane in lanes:
+            if isinstance(lane, dict):
+                points = lane['points']
+                line_color = lane.get('line_color', '백색')
+                line_type = lane.get('line_type', '실선')
+            else:  # LaneInfo 객체
+                points = lane.points
+                line_color = lane.line_color
+                line_type = lane.line_type
 
-        #     if len(points) < 2:
-        #         continue
+            if len(points) < 2:
+                continue
 
-        #     pts = np.array([(int(x), int(y)) for x, y in points], dtype=np.int32)
+            pts = np.array([(int(x), int(y)) for x, y in points], dtype=np.int32)
 
-        #     # 색상: 황색=노란색, 백색=하늘색
-        #     if line_color == "황색":
-        #         color = (0, 255, 255)  # 노란색 (BGR)
-        #     else:
-        #         color = (255, 255, 0)  # 하늘색 (BGR)
+            # 색상: 황색=노란색, 백색=하늘색
+            if line_color == "황색":
+                color = (0, 255, 255)  # 노란색 (BGR)
+            else:
+                color = (255, 255, 0)  # 하늘색 (BGR)
 
-        #     # 두께: 실선=3, 점선=2
-        #     thickness = 3 if line_type == "실선" else 2
+            # 두께: 실선=3, 점선=2
+            thickness = 3 if line_type == "실선" else 2
 
-        #     cv2.polylines(vis_frame, [pts], False, color, thickness)
+            cv2.polylines(vis_frame, [pts], False, color, thickness)
 
         # 4. 차량 그리기
         for track in tracks:

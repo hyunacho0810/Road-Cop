@@ -118,7 +118,7 @@ class BackendClient:
         payload = {
             "cctvId": cctv_id,
             "violationTypeCode": violation_type_code,
-            "licensePlate": license_plate or "39나2764",  # 🔑 필수 필드 
+            "licensePlate": license_plate or "38나2764",  # 🔑 필수 필드 
             "detectedAt": detected_at
         }
 
