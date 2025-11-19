@@ -114,11 +114,14 @@ class BackendClient:
                 return Path(path).stat().st_size
             return None
 
+        # 🔑 테스트용 번호판 (환경변수로 설정 가능)
+        test_plate = os.getenv("TEST_PLATE_NUMBER", "45나2764")
+
         # 요청 페이로드 구성 (API 명세서 기준)
         payload = {
             "cctvId": cctv_id,
             "violationTypeCode": violation_type_code,
-            "licensePlate": license_plate or "38나2764",  # 🔑 필수 필드 
+            "licensePlate": license_plate or test_plate,  # 🔑 필수 필드
             "detectedAt": detected_at
         }
 

@@ -32,7 +32,7 @@ tracker:
 
 # Scene Classifier
 scene:
-  min_crosswalks: 2  # 4 → 2로 변경 (횡단보도 2개 이상이면 사거리)
+  min_crosswalks: 1  # 4 → 2로 변경 (횡단보도 2개 이상이면 사거리)
   parallel_threshold: 15.0
   perpendicular_threshold: [80, 100]
 

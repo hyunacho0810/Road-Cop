@@ -101,8 +101,8 @@ class RoadCopPipeline:
         print("\n[5/8] 위반 핸들러 초기화...")
         self.intersection_handler = IntersectionHandler(
             fps=self.fps,
-            dwell_time_threshold=5.0,
-            overlap_ratio_threshold=0.3,
+            dwell_time_threshold=3.0,
+            overlap_ratio_threshold=0.2,
             stopline_overlap_threshold=0.1,
             stopline_dwell_time=3.0
         )
