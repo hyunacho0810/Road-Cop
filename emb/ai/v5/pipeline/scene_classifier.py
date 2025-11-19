@@ -9,7 +9,7 @@ class SceneClassifier:
     씬 분류: 횡단보도 개수로 교차로 판단 (단순화 버전)
     """
 
-    def __init__(self, min_crosswalks: int = 2):
+    def __init__(self, min_crosswalks: int = 1):
         """
         Args:
             min_crosswalks: 교차로 판단 최소 횡단보도 개수
@@ -19,7 +19,10 @@ class SceneClassifier:
         self.current_scene = "normal_road"  # "intersection" or "normal_road"
         self.intersection_zone = None  # 교차로 영역 [x1, y1, x2, y2]
         self.crosswalk_groups = []  # 횡단보도 그룹 (호환성 유지)
-    
+
+        # 🔒 교차로 모드 lock (한번 진입하면 다시 일반도로로 안 돌아감)
+        self.scene_locked = False
+
     def classify(self, crosswalks: List[Dict]) -> str:
         """
         프레임에서 씬 분류 (단순화 버전)
@@ -31,15 +34,22 @@ class SceneClassifier:
         Returns:
             scene_type: "intersection" or "normal_road"
         """
+        # 🔒 교차로 모드로 lock된 경우, 더 이상 씬 전환하지 않음
+        if self.scene_locked:
+            return self.current_scene
+
         # 디버그: 횡단보도 개수 출력
         # print(f"[Scene] crosswalk count = {len(crosswalks)}")
 
-        # 단순 로직: 횡단보도 2개 이상이면 교차로
+        # 단순 로직: 횡단보도 N개 이상이면 교차로
         if len(crosswalks) >= self.min_crosswalks:
             self.current_scene = "intersection"
             # 모든 횡단보도를 포함하는 사각형 영역 계산
             self.intersection_zone = self._compute_simple_zone(crosswalks)
-            # print(f"[Scene] → Intersection detected (횡단보도 {len(crosswalks)}개)")
+
+            # 🔒 교차로 모드 확정 - 더 이상 일반도로로 돌아가지 않음
+            self.scene_locked = True
+            print(f"🔒 [Scene] 교차로 모드 확정! (횡단보도 {len(crosswalks)}개 검출)")
             # print(f"[Scene] → Intersection zone: {self.intersection_zone}")
         else:
             self.current_scene = "normal_road"
