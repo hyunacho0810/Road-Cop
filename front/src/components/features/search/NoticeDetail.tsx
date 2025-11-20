@@ -10,7 +10,7 @@ interface NoticeDetailProps {
 
 export default function NoticeDetail({ noticeData }: Readonly<NoticeDetailProps>) {
   return (
-    <div className="w-[90vw] bg-default-white border border-gray-300 rounded-lg p-4">
+    <div className="w-full h-full bg-default-whiterounded-lg p-4">
       <div className="flex flex-col gap-4 ">
         {/* 타이틀 섹션 */}
         <div className="py-2">
@@ -29,7 +29,6 @@ export default function NoticeDetail({ noticeData }: Readonly<NoticeDetailProps>
           {/* 이미지 섹션 */}
           <div className="flex flex-col gap-2 flex-1">
             <ImageSection title="차량" imageSrc={noticeData.mediaFiles.CAR_IMG} />
-            <ImageSection title="번호판" imageSrc={noticeData.mediaFiles.PLATE_IMG} />
             <ImageSection title="위반 현장" imageSrc={noticeData.mediaFiles.SCENE_IMG} />
           </div>
         </div>

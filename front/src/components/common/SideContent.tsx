@@ -21,6 +21,7 @@ interface SideContentProps {
   side?: "top" | "right" | "bottom" | "left"
   className?: string
   noPortal?: boolean
+  widthClass?: string
 }
 
 export function SideContent({
@@ -32,6 +33,7 @@ export function SideContent({
   side = "right",
   className,
   noPortal = false,
+  widthClass,
 }: Readonly<SideContentProps>) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange} modal={!noPortal}>
@@ -39,11 +41,18 @@ export function SideContent({
         side={side}
         overlay={overlay}
         noPortal={noPortal}
+        onInteractOutside={(e) => {
+          e.preventDefault()
+        }}
         className={
           (noPortal
             ? "inset-y-2 right-4 h-[calc(100%-6rem)] "
             : "inset-y-0 right-0 h-full ") +
-          "w-[330px] sm:w-[500px] rounded-xl border shadow-2xl bg-white " +
+          // 기본 폭 (fallback)
+          (widthClass ? "" : "w-[330px] sm:w-[500px] ") +
+          // SheetContent 내부 sm:max-w-sm를 무효화하여 사용자 지정 폭 허용
+          (widthClass ? "sm:max-w-none " + widthClass + " " : "") +
+          "rounded-xl border shadow-2xl bg-white " +
           (className ?? "")
         }
       >

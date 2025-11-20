@@ -38,6 +38,20 @@ services:
       timeout: 5s
       retries: 5
 
+  # MQTT 브로커 서버
+  mosquitto:
+    image: eclipse-mosquitto:2
+    container_name: mosquitto-broker
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    networks:
+      - app-network
+    restart: unless-stopped
+
   # FastAPI Blue 컨테이너
   backend-blue:
     build:
