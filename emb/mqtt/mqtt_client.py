@@ -151,7 +151,7 @@ class MQTTClient:
 
     def _on_publish(self, client, userdata, mid, reason_code, properties=None):
         rc = _rc_value(reason_code)
-        logger.debug(f"publish ack mid={mid} rc={rc}")
+        logger.info(f"✅ MQTT Publish ACK: mid={mid} rc={rc}")
 
     # -------------------- 발행 메서드 --------------------
     def publish_status(self, status: str, info: Dict[str, Any] | None = None, retain: bool = False):
@@ -177,7 +177,8 @@ class MQTTClient:
             if self.is_connected:
                 info = self.client.publish(topic, msg, qos=qos, retain=retain)
                 if info.rc == mqtt.MQTT_ERR_SUCCESS:
-                    logger.debug(f"published topic={topic}, mid={getattr(info, 'mid', None)}")
+                    logger.info(f"📤 MQTT Published: topic={topic}, mid={getattr(info, 'mid', None)}")
+                    logger.debug(f"   Payload: {msg[:100]}...")  # 첫 100자만 출력
                 else:
                     logger.warning(f"publish rc={info.rc} -> 큐에 저장")
                     self._queue_message(topic, msg, qos)

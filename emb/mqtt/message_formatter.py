@@ -58,11 +58,12 @@ class MessageFormatter:
     @staticmethod
     def format_violation_uploaded(metadata: Dict[str, Any]) -> str:
         """
-        violation/uploaded 메시지 포맷 (4개 파일 정보 포함)
+        violation/complete 메시지 포맷 (4개 파일 정보 포함)
         """
         message = {
             "schema_version": "v1",
-            "event_id": metadata.get("event_id"),
+            "violationId": metadata.get("event_id"),  # eventId → violationId로 변경
+            "cctvId": metadata.get("cctv_id"),
             "timestamp": datetime.now().isoformat(),
             "s3_files": {}
         }

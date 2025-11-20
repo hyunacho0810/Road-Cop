@@ -2,16 +2,16 @@
 
 # YOLO Detection (Crosswalk + Stopline)
 yolo:
-  model_path: "yolov8n_crosswalk_stopline.pt"  # 새로 학습한 통합 모델
-  device: "cpu"  # CUDA not available, using CPU
+  model_path: "checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.pt"  # 새로 학습한 통합 모델
+  device: "cuda"  # CUDA not available, using CPU
   conf_threshold: 0.3
   iou_threshold: 0.5
-  half: false  # CPU doesn't support FP16
+  half: true  # CPU doesn't support FP16
 
 # Lane Detection (LaneATT)
 lane:
-  model_path: "best_model_fixed.pth"
-  device: "cpu"  # CUDA not available, using CPU
+  model_path: "checkpoints/laneatt_fixed/best_model_fixed.pth"
+  device: "cuda"  # CUDA not available, using CPU
   confidence_threshold: 0.5
 
 # Vehicle Tracker

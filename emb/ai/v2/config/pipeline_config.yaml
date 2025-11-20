@@ -2,8 +2,8 @@
 
 # 전역 설정
 global:
-  fps: 30 # 처리 FPS
-  frame_skip: 1 # 프레임 스킵 (1 = 모든 프레임 처리)
+  fps: 15 # 처리 FPS
+  frame_skip: 2 # 프레임 스킵 (1 = 모든 프레임 처리)
 
 # 씬 분류
 scene_classification:
