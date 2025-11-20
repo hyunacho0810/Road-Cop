@@ -316,9 +316,7 @@ master (main)
 
 - **master**: 프로덕션 배포 브랜치
 - **develop**: 개발 통합 브랜치
-- **feature/***: 기능 개발 브랜치
-- **hotfix/***: 긴급 수정 브랜치
-- **release/***: 릴리즈 준비 브랜치
+- **/dev***: 기능 개발 브랜치
 
 ### 코드 스타일
 
@@ -356,26 +354,40 @@ npm run format
 
 ### 스크린샷
 
-#### 대시보드
-![Dashboard](public/images/dashboard-preview.png)
+#### 1. 대시보드
+![Dashboard](exec/images/dashboard.gif)
 
 실시간 위반 통계, 지역별 분포, 시간대별 추이를 한눈에 확인할 수 있습니다.
 
-#### 위반 내역 검색
-![Search](public/images/search-preview.png)
+#### 2. 위반 내역 리스트
+![Violation List](exec/images/violation-list.gif)
 
-날짜, 위반 유형, 차량 번호로 상세 검색이 가능합니다.
+전체 위반 내역을 페이지네이션으로 확인하고, 각 항목의 기본 정보를 조회할 수 있습니다.
 
-#### 상세 정보
-![Detail](public/images/detail-preview.png)
+#### 3. 위반 내역 상세 정보
+![Violation Detail](exec/images/violation-detail.gif)
 
-위반 장면, 번호판, 전체 영상을 확인할 수 있습니다.
+위반 장면 이미지, 차량 번호판, 위반 시각 등 상세 정보를 확인할 수 있습니다.
 
-### 시연 영상
+#### 4. 위반 코드 검색
+![Violation Search](exec/images/violation-search.gif)
 
-- **전체 시스템 데모**: [링크](https://youtu.be/...)
-- **AI 파이프라인**: [링크](https://youtu.be/...)
-- **대시보드 소개**: [링크](https://youtu.be/...)
+위반 코드, 날짜, 위반 유형 등 다양한 조건으로 검색이 가능합니다.
+
+#### 5. 위반 영상 확인
+![Violation Video](exec/images/violation-video.gif)
+
+위반 당시의 전체 영상을 재생하고 다운로드할 수 있습니다.
+
+#### 6. 위반자 QR 검색
+![QR Search](exec/images/qr-search.gif)
+
+QR 코드를 통해 특정 위반 내역에 빠르게 접근할 수 있습니다.
+
+#### 7. QR 영상 확인
+![QR Video](exec/images/qr-video.gif)
+
+QR 코드로 공유된 위반 영상을 모바일에서 바로 확인할 수 있습니다.
 
 ---
 
@@ -418,8 +430,7 @@ npm run format
 ## 📝 문서
 
 - **포팅 매뉴얼**: [exec/포팅매뉴얼.md](exec/포팅매뉴얼.md)
-- **ERD**: [exec/ERD.png](exec/ERD.png)
-- **시연 시나리오**: [exec/시연시나리오.md](exec/시연시나리오.md)
+- **시연 시나리오**: [exec/시연시나리오.md](exec/포팅매뉴얼.md)
 
 ---
 
@@ -440,20 +451,19 @@ npm run format
 
 | 이름 | 역할 | GitHub |
 |------|------|--------|
-| 구하린 | 팀장, Backend 개발 | [@username1](https://github.com/username1) |
-| 김진효 | Frontend 개발, 디자인 | [@username2](https://github.com/username2) |
-| 조현아 | AI 개발 | [@username3](https://github.com/username3) |
-| 이상용 | DevOps, Backend 개발 | [@username4](https://github.com/username4) |
-| 강수민 | Embedded  | [@username5](https://github.com/username5) |
-| 이상민 | Backend 개발  | [@username6](https://github.com/username5) |
+| 구하린 | 팀장, Backend 개발 | [@gaaona](https://github.com/gaaona) |
+| 김진효 | Frontend 개발, 디자인 | [@ppnyoong9](https://github.com/ppnyoong9) |
+| 조현아 | AI 개발 | [@hynacho0810](https://github.com/hyunacho0810) |
+| 이상용 | DevOps, Backend 개발 | [@leeSsang96](https://github.com/leeSsang96) |
+| 강수민 | Embedded  | [@Xiumin1714](https://github.com/Xiumin1714) |
+| 이상민 | Backend 개발  | [@strangem1n](https://github.com/strangem1n) |
 
 ---
 
 
 ## 🙏 감사의 말
 
-- SSAFY(삼성 청년 SW 아카데미) 교육 지원
-- 오픈소스 커뮤니티
+- SSAFY(삼성청년SW·AI아카데미) 교육 지원
 - 모든 기여자분들께 감사드립니다
 
 ---
@@ -462,9 +472,8 @@ npm run format
 
 프로젝트 관련 문의:
 
-- **이메일**: roadcop-team@example.com
-- **이슈 트래커**: [GitLab Issues](../../issues)
-- **위키**: [GitLab Wiki](../../wiki)
+- **이메일**: lgoda14@naver.com
+
 
 ---
 
