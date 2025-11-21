@@ -36,9 +36,9 @@ export default function CCTVList({ cctvList, onCctvClick }: Readonly<CCTVListPro
           <Typography type="small">총 {sortedCCTVList.length}개</Typography>
         </div>
       </div>
-      <ScrollArea className="h-72">
+      <ScrollArea className="h-full">
         <div className="px-4">
-          <div className="my-2">
+          <div className="my-2 ">
             {sortedCCTVList.map((item) => {
               const isActive = item.isActive !== false // 기본값은 true
               return (
