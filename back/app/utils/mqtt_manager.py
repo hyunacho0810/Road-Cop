@@ -25,9 +25,9 @@ mqtt_config = MQTTConfig(
     qos=1
 )
 
-logger.info(
-    f"🟡 MQTT 설정: host={mqtt_config.host}, port={mqtt_config.port}, user={mqtt_config.username}"
-)
+# logger.info(
+#     f"🟡 MQTT 설정: host={mqtt_config.host}, port={mqtt_config.port}, user={mqtt_config.username}"
+# )
 
 
 # FastMQTT 인스턴스 생성 (싱글톤처럼 동작)

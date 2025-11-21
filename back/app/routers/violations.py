@@ -7,6 +7,7 @@ from fastapi import (
 from sqlalchemy.orm import Session, joinedload
 import math
 from botocore.exceptions import ClientError
+import logging
 
 from datetime import datetime, timedelta, timezone
 from sqlalchemy import func, select
@@ -16,7 +17,7 @@ from app.utils.timebox import today_range
 from app.utils.redis_utils import invalidate_station_snapshot
 
 from app.database import get_db
-from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR
+from app.models import CCTV, ViolationType, ViolationEvent, MediaFile, Notice, VideoQR, CarInfo
 from app.utils.auth_utils import verify_cctv_token
 from app.utils.violation_utils import verify_device_token, generate_notice_number, device_token_header
 from app.schemas.violation import (
@@ -26,8 +27,6 @@ from app.schemas.violation import (
     UploadUrls,
     UploadUrlInfo,
     ViolationInfo,
-    CompleteUploadResponse,
-    CompleteUploadData,
     SearchViolationResponse,
     SearchViolationData,
     CctvViolationData,
@@ -38,10 +37,13 @@ from app.schemas.violation import (
 )
 from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
 from app.services.s3_service import S3Service
+from app.services.video_transcoder import VideoTranscoder
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
 
 s3_service = S3Service()
+video_transcoder = VideoTranscoder(s3_service)
+logger = logging.getLogger("uvicorn.error")
 
 
 @router.post(
@@ -395,7 +397,7 @@ def get_cctv_violations(
             violation_code=r.v_code,
             car_number=r.plate,
             violation_name=r.v_name,
-            detected_at=r.detected_at,
+            detected_at=r.detected_at.replace(tzinfo=timezone.utc).isoformat(),
         )
         for r in rows
     ]
@@ -445,9 +447,12 @@ async def search_violations(
     car_info = notice.car_info
 
     # 미디어 파일 URL 구성
-    media_files = {}
+    media_paths = {}
     for mf in violation.media_file:
-        media_files[mf.file_type] = mf.file_path_s3
+        media_paths[mf.file_type] = mf.file_path_s3
+
+    # Generate presigned URLs for media files
+    media_files = s3_service.get_presigned_urls_for_violation(media_paths)
 
     return SearchViolationResponse(
         success=True,
@@ -535,10 +540,115 @@ def get_violation_details(
             car_number=violation_event.license_plate,
             code=violation_type.code,
             violation_name=violation_type.violation_name,
-            detected_at=violation_event.detected_at,
+            detected_at=violation_event.detected_at.replace(tzinfo=timezone.utc).isoformat(),
             law=violation_type.law,
             notice_number=notice_number,
             media_files=media,
         )
     )
+@router.post(
+    "",
+    status_code=201,
+    response_model=CreateViolationResponse,
+    responses={
+        403: {"model": ErrorResponse, "description": "토큰 불일치"},
+        404: {"model": ErrorResponse, "description": "CCTV 없음 또는 위반 유형 없음"},
+        409: {"model": ErrorResponse, "description": "중복 이벤트"},
+        413: {"model": ErrorResponse, "description": "파일 크기 초과"}
+    }
+)
+@router.put(
+    "/{violationId:int}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    responses={
+        **COMMON_RESPONSES,
+        400: {"model": ErrorResponse, "description": "업로드 중이 아닌 이벤트 또는 S3 파일 없음"},
+        404: {"model": ErrorResponse, "description": "CCTV 또는 이벤트 없음"}
+    }
+)
+async def complete_upload(
+        violationId: int = Path(..., description="Violation ID"),
+        payload: dict = Depends(verify_device_token),
+        db: Session = Depends(get_db)
+):
+    # 1. 디바이스 토큰 검증
+    cctv_id = payload["cctv_id"]
+    cctv = db.get(CCTV, cctv_id)
+    if not cctv:
+        raise HTTPException(status_code=404, detail="요청한 CCTV를 찾을 수 없습니다.")
 
+    # 이벤트 조회
+    event = db.query(ViolationEvent).filter(ViolationEvent.id == violationId).first()
+    if not event:
+        raise HTTPException(status_code=404, detail="요청한 이벤트를 찾을 수 없습니다.")
+
+    if event.cctv_fk != cctv_id:
+        raise HTTPException(status_code=400, detail="이 CCTV에서 접근할 수 없는 이벤트입니다.")
+
+    if event.status != "PENDING":
+        raise HTTPException(status_code=400, detail="이미 업로드 처리 완료된 이벤트입니다.")
+
+    # 1) 해당 이벤트의 VIDEO S3 key 조회
+    video_media = (
+        db.query(MediaFile)
+        .filter(
+            MediaFile.violation_fk == event.id,
+            MediaFile.file_type == "VIDEO",
+        )
+        .first()
+    )
+
+    if not video_media or not video_media.file_path_s3:
+        raise HTTPException(
+            status_code=400,
+            detail="영상 메타데이터가 존재하지 않거나 S3 경로가 없습니다."
+        )
+
+    video_key = video_media.file_path_s3
+
+    # 2) ffmpeg 사용해서 H.264로 재인코딩 (동기 처리)
+    #    - 실패해도 전체 요청이 터지지 않게 하고 싶으면: 실패 시 로그만 남기고 계속 진행
+    transcoded = video_transcoder.transcode_to_h264(video_key)
+    if not transcoded:
+        # 필요에 따라 500을 던질지, 그냥 경고만 찍고 넘어갈지 선택
+        logger.warning(
+            f"[complete_upload] Failed to transcode video for violation {event.id} "
+            f"(s3_key={video_key}). Keeping original file."
+        )
+        raise HTTPException(500, "video transcode failed.")
+
+    # 3) 상태 업데이트 및 Notice / QR 생성 (기존 로직 그대로)
+    now_utc = datetime.now(timezone.utc)
+    event.status = "SUCCEED"
+    event.updated_at = now_utc
+
+    # 차량번호 DB에 존재하는지 확인
+    car = db.query(CarInfo).filter(CarInfo.id == event.license_plate).first()
+    if not car:
+        db.add(CarInfo(id=event.license_plate))
+
+    # Notice 생성
+    notice_number = generate_notice_number(event.type_fk, now_utc, db)
+    notice = Notice(
+        violation_fk=event.id,
+        station_fk=cctv.station_fk,
+        car_fk=event.license_plate,
+        notice_number=notice_number,
+        due_date=now_utc + timedelta(days=30),
+        created_at=now_utc,
+        expires_at=now_utc + timedelta(days=30),
+    )
+    db.add(notice)
+    db.commit()
+    db.refresh(notice)
+
+    # Video QR 생성
+    qr_row = generate_qr_token()
+    qr = VideoQR(
+        qr_token=qr_row["qr_token"],
+        notice_fk=notice.id,
+        expires_at=qr_row["expires_at"],
+        created_at=qr_row["created_at"]
+    )
+    db.add(qr)
+    db.commit()

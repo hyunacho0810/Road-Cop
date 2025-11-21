@@ -95,7 +95,7 @@ class RoadCopPipeline:
             straddle_time_threshold=3.0,
             lane_change_window=3.0,
             simultaneous_window=4.0,
-            stopline_overlap_threshold=0.1
+            stopline_overlap_threshold=0.3
         )
         
         # 6. 위반 추적기

@@ -1,0 +1,26 @@
+classes:
+  0: car
+  1: truck
+  2: bus
+  3: motorcycle
+  4: crosswalk
+  5: stopline
+framework: YOLOv8
+input:
+  dtype: float32
+  format: NCHW
+  preprocessing: normalize to [0, 1]
+  shape:
+  - 1
+  - 3
+  - 640
+  - 640
+model_name: yolov8n_crosswalk_stopline
+output:
+  description: Detection boxes, scores, and classes
+  format: YOLO output format
+performance:
+  expected_fps: 15+ fps
+  input_size: 640
+  target_device: Jetson Nano
+version: '1.0'

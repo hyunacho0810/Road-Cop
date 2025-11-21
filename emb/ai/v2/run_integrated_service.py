@@ -41,17 +41,17 @@ def main():
             camera_type="csi",
             source="0",  # sensor_id
             site_id="site_001",
-            enabled=True  # CSI 활성화
+            enabled=False  # CSI 활성화
         ),
 
         # HLS 스트림 (테스트용 - 실제 URL로 변경)
-        # CameraConfig(
-        #     camera_id="hls_test",
-        #     camera_type="hls",
-        #     source="https://its.jinju.go.kr/its/cctv/1000001200.stream/playlist.m3u8",
-        #     site_id="jinju_001",
-        #     enabled=True
-        # ),
+        CameraConfig(
+            camera_id="hls_test",
+            camera_type="hls",
+            source="https://its.jinju.go.kr/its/cctv/1000001200.stream/playlist.m3u8",
+            site_id="jinju_001",
+            enabled=True
+        ),
     ]
 
     # 서비스 초기화

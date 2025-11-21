@@ -2,7 +2,7 @@
 통합 위반 탐지 파이프라인 실행 스크립트
 """
 from emb.src.camera.csi_capture import CsiConfig
-from emb.src.core.integrated_pipeline import IntegratedPipeline
+from emb.ai.v1.integrated_pipeline import IntegratedPipeline
 from emb.mqtt.mqtt_client import MQTTClient
 import os
 

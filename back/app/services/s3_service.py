@@ -58,11 +58,11 @@ class S3Service:
     # 기본 presigned URL 생성기
     # ---------------------------
     def generate_presigned_url(
-        self,
-        object_key: str,
-        expiration: int = 300,
-        method: str = "get_object",
-        content_type: Optional[str] = None,
+            self,
+            object_key: str,
+            expiration: int = 300,
+            method: str = "get_object",
+            content_type: Optional[str] = None,
     ) -> Optional[str]:
         """
         presigned URL 생성 (GET/PUT 공용)
@@ -80,18 +80,36 @@ class S3Service:
             "Bucket": self.bucket_name,
             "Key": object_key,
         }
-        if content_type:
+
+        # GET 요청일 때만 Response 파라미터 추가
+        if method == "get_object":
+            # 파일 확장자 확인
+            file_extension = object_key.lower().split('.')[-1]
+
+            # 동영상 파일
+            if file_extension == 'mp4':
+                params["ResponseContentType"] = "video/mp4"
+                params["ResponseContentDisposition"] = "inline"
+            # 이미지 파일
+            elif file_extension in ['jpg', 'jpeg', 'png', 'gif', 'webp']:
+                ext = 'jpeg' if file_extension == 'jpg' else file_extension
+                params["ResponseContentType"] = f"image/{ext}"
+                params["ResponseContentDisposition"] = "inline"
+
+        # PUT 요청일 때 ContentType 추가
+        if method == "put_object" and content_type:
             params["ContentType"] = content_type
 
         try:
-            return self.s3_client.generate_presigned_url(
+            url = self.s3_client.generate_presigned_url(
                 ClientMethod=method,
                 Params=params,
                 ExpiresIn=expiration,
             )
+            logger.info("[S3] Successfully generated URL")
+            return url
         except ClientError as e:
-            # 실무에서는 logger.warning/exception으로 남기는 게 좋음
-            print(f"[S3 presigned URL 생성 실패] key={object_key}, error={e}")
+            logger.error(f"[S3 presigned URL 생성 실패] key={object_key}, error={e}")
             return None
 
     # ---------------------------
@@ -268,8 +286,9 @@ class S3Service:
                     break
 
             logger.info(f"Total deleted objects for {today.isoformat()} = {deleted_count}")
-            return deleted_count
 
         except ClientError as e:
             logger.error(f"S3 delete_files_in_date_folder error: {e}")
+
+        finally:
             return deleted_count
