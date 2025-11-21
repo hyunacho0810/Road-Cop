@@ -113,7 +113,6 @@ export default function CCTVSection({
             title="video"
             src={videoUrl}
             autoPlay
-            loop
             muted
             playsInline
             className="absolute left-0 top-0 w-full h-full"
