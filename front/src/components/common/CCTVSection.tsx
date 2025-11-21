@@ -46,7 +46,7 @@ export default function CCTVSection({
   const videoUrl = cctvUrl && cctvUrl.trim() !== "" ? cctvUrl : "./sample/ai_cctv.mp4"
   
   // 기본 비디오 파일일 때는 originY를 70%로 설정
-  const finalOriginY = videoUrl === "./sample/ai_cctv.mp4" ? "115%" : originY
+  const finalOriginY = videoUrl === "./sample/ai_cctv.mp4" ? "120%" : originY
   const finalScale = videoUrl === "./sample/ai_cctv.mp4" ? 1.2   : 2.2
 
   // 전체화면 상태 감지
