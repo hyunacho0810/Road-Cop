@@ -33,24 +33,21 @@ interface CCTVSectionProps {
 export default function CCTVSection({
   cctvUrl, 
   originX = "50%",
-  originY = "30%",
+  originY = "20%",
   translateX = "0px",
   translateY = "-30px",
   extraHeight = "300px"
 }: Readonly<CCTVSectionProps> = {}) {
 
   const containerRef = useRef<HTMLDivElement>(null)
-  const [isFallback, setIsFallback] = useState(false)
   const [isFullscreen, setIsFullscreen] = useState(false)
 
-  // CCTV URL이 오류 시 fallback 처리
-  useEffect(() => {
-    if (cctvUrl === undefined) {
-      setIsFallback(true)
-    } else {
-      setIsFallback(false)
-    }
-  }, [cctvUrl])
+  // cctvUrl이 없으면 기본 비디오 파일 사용
+  const videoUrl = cctvUrl && cctvUrl.trim() !== "" ? cctvUrl : "./sample/ai_cctv.mp4"
+  
+  // 기본 비디오 파일일 때는 originY를 70%로 설정
+  const finalOriginY = videoUrl === "./sample/ai_cctv.mp4" ? "115%" : originY
+  const finalScale = videoUrl === "./sample/ai_cctv.mp4" ? 1.2   : 2.2
 
   // 전체화면 상태 감지
   useEffect(() => {
@@ -73,12 +70,12 @@ export default function CCTVSection({
         {/* iframe: 부모 크기에 맞춰 렌더링 */}
         <iframe
           title="video"
-          src={cctvUrl}
+          src={videoUrl}
           className="absolute left-0 top-0 w-full"
           style={{
             height: `calc(100% + ${extraHeight})`, // 컨테이너보다 높게 설정하여 아래 컨텐츠도 보이도록
-            transformOrigin: isFallback ? "50% 40%" : `${originX} ${originY}`,
-            transform: `scale(1.3) translate(${translateX}, ${translateY})`
+            transformOrigin: `${originX} ${finalOriginY}`,
+            transform: `scale(${finalScale}) translate(${translateX}, ${translateY})`
           }}
           allow="autoplay; fullscreen; picture-in-picture"
         />
@@ -86,20 +83,14 @@ export default function CCTVSection({
       {/* 전체화면 상태가 하단 컨텐츠 표시 */}
       {!isFullscreen && (
         <div className="p-2">
-          {isFallback || cctvUrl === "" ? (
-            <Typography type="small" className="text-default-black">
-              현재 CCTV 영상을 불러올 수 없습니다.
+          <div className="flex flex-col justify-center gap-2">
+            <Typography type="small" className="font-bold text-default-black">
+              경찰청 (UTIC) 제공
             </Typography>
-          ) : (
-            <div className="flex flex-col justify-center gap-2">
-              <Typography type="small" className="font-bold text-default-black">
-                경찰청 (UTIC) 제공
-              </Typography>
-              <Typography type="small" className="text-default-black">
-                실제 상황과 30초~1분 정도 차이가 날 수 있습니다.
-              </Typography>
-            </div>
-          )}
+            <Typography type="small" className="text-default-black">
+              실제 상황과 30초~1분 정도 차이가 날 수 있습니다.
+            </Typography>
+          </div>
         </div>
       )}
     </>
