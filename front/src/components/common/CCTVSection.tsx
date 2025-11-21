@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useState } from "react"
 import Typography from "@/components/ui/typography"
 
 interface CCTVSectionProps {
@@ -33,21 +33,62 @@ interface CCTVSectionProps {
 export default function CCTVSection({
   cctvUrl, 
   originX = "50%",
-  originY = "20%",
+  originY = "25%",
   translateX = "0px",
-  translateY = "-30px",
   extraHeight = "300px"
 }: Readonly<CCTVSectionProps> = {}) {
 
-  const containerRef = useRef<HTMLDivElement>(null)
   const [isFullscreen, setIsFullscreen] = useState(false)
+  
+  // BASE_SCALE 상수 정의
+  const BASE_SCALE = 1.4
+  const [scale, setScale] = useState(BASE_SCALE)
+  const [translateY, setTranslateY] = useState("-30px")
 
   // cctvUrl이 없으면 기본 비디오 파일 사용
   const videoUrl = cctvUrl && cctvUrl.trim() !== "" ? cctvUrl : "./sample/ai_cctv.mp4"
   
-  // 기본 비디오 파일일 때는 originY를 70%로 설정
-  const finalOriginY = videoUrl === "./sample/ai_cctv.mp4" ? "120%" : originY
-  const finalScale = videoUrl === "./sample/ai_cctv.mp4" ? 1.2   : 2.2
+  // 기본 비디오 파일인지 확인
+  const isDefaultVideo = videoUrl === "./sample/ai_cctv.mp4"
+  
+  // 기본 비디오 파일일 때 object-position 설정 (아래쪽 정렬)
+  const objectPosition = `${originX} bottom`
+
+  // 반응형 scale 조정 (iframe용, 기본 비디오가 아닐 때만)
+  useEffect(() => {
+    if (isDefaultVideo) return // video 태그는 scale 불필요
+    const updateScale = () => {
+      const width = window.innerWidth
+
+      // 화면 크기에 따른 scale 조정
+      let responsiveScale: number
+      let responsiveTranslateY: string
+      if (width < 640) {
+        responsiveScale = BASE_SCALE * 1.3
+        responsiveTranslateY = "10px"
+      } else if (width < 768) {
+        responsiveScale = BASE_SCALE * 0.8
+        responsiveTranslateY = "-30px"
+      } else if (width >= 768 && width < 1024) {
+        // 768px ~ 1023px (태블릿) - 768px 포함
+        responsiveScale = BASE_SCALE * 0.7
+        responsiveTranslateY = "-80px"
+      } else if (width < 1280) {
+        responsiveScale = BASE_SCALE
+        responsiveTranslateY = "-60px"
+      } else {
+        responsiveScale = BASE_SCALE * 1.6
+        responsiveTranslateY = "10px"
+      }
+
+      setScale(responsiveScale)
+      setTranslateY(responsiveTranslateY)
+    }
+
+    updateScale()
+    window.addEventListener("resize", updateScale)
+    return () => window.removeEventListener("resize", updateScale)
+  }, [isDefaultVideo])
 
   // 전체화면 상태 감지
   useEffect(() => {
@@ -64,21 +105,37 @@ export default function CCTVSection({
       </div>
       
       <div
-        ref={containerRef}
         className={`relative w-full overflow-hidden bg-black ${isFullscreen ? "fixed inset-0 z-50" : "aspect-video"}`}
       >
-        {/* iframe: 부모 크기에 맞춰 렌더링 */}
-        <iframe
-          title="video"
-          src={videoUrl}
-          className="absolute left-0 top-0 w-full"
-          style={{
-            height: `calc(100% + ${extraHeight})`, // 컨테이너보다 높게 설정하여 아래 컨텐츠도 보이도록
-            transformOrigin: `${originX} ${finalOriginY}`,
-            transform: `scale(${finalScale}) translate(${translateX}, ${translateY})`
-          }}
-          allow="autoplay; fullscreen; picture-in-picture"
-        />
+        {/* 기본 비디오 파일일 때는 video 태그 사용 (소리 끔, 재생 바 숨김) */}
+        {isDefaultVideo ? (
+          <video
+            title="video"
+            src={videoUrl}
+            autoPlay
+            loop
+            muted
+            playsInline
+            className="absolute left-0 top-0 w-full h-full"
+            style={{
+              objectFit: "cover",
+              objectPosition: objectPosition
+            }}
+          />
+        ) : (
+          /* iframe: 부모 크기에 맞춰 렌더링 */
+          <iframe
+            title="video"
+            src={videoUrl}
+            className="absolute left-0 top-0 w-full"
+            style={{
+              height: `calc(100% + ${extraHeight})`, // 컨테이너보다 높게 설정하여 아래 컨텐츠도 보이도록
+              transformOrigin: `${originX} ${originY}`,
+              transform: `scale(${scale}) translate(${translateX}, ${translateY})`
+            }}
+            allow="autoplay; fullscreen; picture-in-picture"
+          />
+        )}
       </div>
       {/* 전체화면 상태가 하단 컨텐츠 표시 */}
       {!isFullscreen && (
