@@ -5,15 +5,28 @@ from urllib.parse import parse_qs
 from socketio.exceptions import ConnectionRefusedError
 import logging
 import uuid
+from app.utils.redis_utils import get_redis_url
 
 logger = logging.getLogger("uvicorn.error")
 INSTANCE_ID = uuid.uuid4().hex
 
+# ========== Redis Manager 설정 ==========
+redis_url = get_redis_url()  # 🔥 기존 Redis 설정 재사용
 
-# CORS는 필요에 따라 조정
+redis_manager = socketio.AsyncRedisManager(
+    url=redis_url,
+    write_only=False
+)
+
+logger.info(f"🔴 [Redis] Manager 초기화: instance={INSTANCE_ID}")
+
+# ========== AsyncServer에 client_manager 추가 ==========
 sio = socketio.AsyncServer(
     async_mode="asgi",
     cors_allowed_origins=["http://localhost:5173", "https://k13a302.p.ssafy.io", "https://roadcop.store"],
+    client_manager=redis_manager,  # 🔥 Redis Manager 연결
+    logger=True,
+    engineio_logger=False  # 너무 많은 로그 방지
 )
 
 # 1) 클라이언트 연결 시: stationId 쿼리 파라미터로 방 입장

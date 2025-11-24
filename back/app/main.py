@@ -24,7 +24,7 @@ from contextlib import asynccontextmanager
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
 from app.schedulers.cleaner import daily_s3_cleanup, mark_expired_violations_deleted
-from app.utils.redis_utils import get_cache_stats, reset_cache_stats
+from app.utils.redis_utils import get_cache_stats, reset_cache_stats, test_async_redis_connection
 from app.utils.auth_utils import get_current_station, CurrentStation
 import uuid
 
@@ -36,6 +36,14 @@ logger.info(f"🔵 FASTAPI INSTANCE STARTED: {INSTANCE_ID}")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # ---- 🔥 Redis 비동기 연결 테스트 추가 ----
+    logger.info("🔴 Redis 비동기 연결 테스트 시작...")
+    redis_ok = await test_async_redis_connection()
+    if not redis_ok:
+        logger.error("⚠️ Redis 비동기 연결 실패 - Socket.IO 크로스 인스턴스 통신 불가")
+    else:
+        logger.info("✅ Redis 비동기 연결 성공 - Socket.IO 크로스 인스턴스 통신 가능")
+
     # ---- MQTT 연결 ----
     # try:
     #     logger.info("🚀 MQTT connection() 호출 시도")
@@ -199,6 +207,71 @@ def health():
         "service": "traffic-violation-api",
         "version": "1.0.0"
     }
+
+
+# 🔥 새로운 엔드포인트 추가
+@fastapi_app.get("/health/socketio")
+async def socketio_health():
+    """Socket.IO + Redis 상태 확인"""
+    try:
+        from app.socket_server import sio, INSTANCE_ID as SOCKETIO_INSTANCE_ID
+
+        # Redis Manager 연결 상태 확인
+        redis_connected = hasattr(sio.manager, 'redis') or isinstance(sio.manager, socketio.AsyncRedisManager)
+
+        # 현재 활성 room 목록
+        rooms = list(sio.manager.rooms.keys())
+
+        # 전체 연결된 클라이언트 수
+        total_clients = sum(len(clients) for clients in sio.manager.rooms.values())
+
+        return {
+            "success": True,
+            "data": {
+                "instance_id": SOCKETIO_INSTANCE_ID,
+                "redis_manager_enabled": redis_connected,
+                "active_rooms": rooms,
+                "total_clients": total_clients,
+                "room_details": {
+                    room: len(clients)
+                    for room, clients in sio.manager.rooms.items()
+                }
+            }
+        }
+    except Exception as e:
+        logger.error(f"❌ Socket.IO health check 실패: {e}", exc_info=True)
+        return {
+            "success": False,
+            "error": {"message": str(e)}
+        }
+
+
+@fastapi_app.get("/health/redis")
+async def redis_health():
+    """Redis 연결 상태 상세 확인"""
+    from app.utils.redis_utils import redis_client, get_redis_url
+
+    try:
+        # 동기 Redis 테스트
+        sync_ok = redis_client.ping()
+
+        # 비동기 Redis 테스트
+        async_ok = await test_async_redis_connection()
+
+        return {
+            "success": True,
+            "data": {
+                "instance_id": INSTANCE_ID,
+                "sync_redis": "connected" if sync_ok else "disconnected",
+                "async_redis": "connected" if async_ok else "disconnected",
+                "redis_url": get_redis_url().split("@")[-1]  # 비밀번호 제외
+            }
+        }
+    except Exception as e:
+        return {
+            "success": False,
+            "error": {"message": str(e)}
+        }
 
 
 @fastapi_app.get("/api/v1/mqtt/status")

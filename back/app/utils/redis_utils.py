@@ -1,6 +1,7 @@
 from typing import Optional
 
 import redis
+import redis.asyncio as aioredis
 from fastapi import HTTPException, status
 from datetime import datetime, timezone, timedelta
 import os
@@ -30,10 +31,35 @@ try:
     )
     # 연결 테스트
     redis_client.ping()
-    print(f"✅ Redis 연결 성공: {REDIS_HOST}:{REDIS_PORT}")
+    print(f"✅ Redis 연결 성공(동기): {REDIS_HOST}:{REDIS_PORT}")
 except redis.ConnectionError as e:
     print(f"❌ Redis 연결 실패: {e}")
     raise
+
+# ========== 🔥 Socket.IO용 비동기 Redis URL 생성 ==========
+def get_redis_url() -> str:
+    """Socket.IO AsyncRedisManager용 URL 반환"""
+    if REDIS_PASSWORD:
+        return f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
+    else:
+        return f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
+
+# ========== 비동기 Redis 연결 테스트 함수 ==========
+async def test_async_redis_connection():
+    """비동기 Redis 연결 테스트"""
+    try:
+        async_redis_client = await aioredis.from_url(
+            get_redis_url(),
+            encoding="utf-8",
+            decode_responses=True
+        )
+        await async_redis_client.ping()
+        print(f"✅ Redis 연결 성공 (비동기): {REDIS_HOST}:{REDIS_PORT}")
+        await async_redis_client.close()
+        return True
+    except Exception as e:
+        print(f"❌ Redis 비동기 연결 실패: {e}")
+        return False
 
 
 def blacklist_token(token: str, expires_in: int = 3600):
