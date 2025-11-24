@@ -26,10 +26,13 @@ from apscheduler.triggers.cron import CronTrigger
 from app.schedulers.cleaner import daily_s3_cleanup, mark_expired_violations_deleted
 from app.utils.redis_utils import get_cache_stats, reset_cache_stats
 from app.utils.auth_utils import get_current_station, CurrentStation
+import uuid
 
 ENV = os.getenv("ENV", "development")
 logger = logging.getLogger("uvicorn.error")
 scheduler = BackgroundScheduler(timezone="Asia/Seoul")
+INSTANCE_ID = uuid.uuid4().hex
+logger.info(f"🔵 FASTAPI INSTANCE STARTED: {INSTANCE_ID}")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):

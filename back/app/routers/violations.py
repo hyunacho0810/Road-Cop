@@ -38,12 +38,14 @@ from app.schemas.violation import (
 from app.schemas.base_schema import ErrorResponse, COMMON_RESPONSES
 from app.services.s3_service import S3Service
 from app.services.video_transcoder import VideoTranscoder
+import uuid
 
 router = APIRouter(prefix="/api/v1/violations", tags=["violations"])
 
 s3_service = S3Service()
 video_transcoder = VideoTranscoder(s3_service)
 logger = logging.getLogger("uvicorn.error")
+INSTANCE_ID = uuid.uuid4().hex
 
 
 @router.post(
@@ -194,6 +196,7 @@ async def create_violation_event(
 
     db.add_all(media_files)
     db.commit()
+    db.refresh(violation_event)
 
     # 12. WebSocket 실시간 알림 ====================
     start_utc, end_utc = today_range()
@@ -274,6 +277,7 @@ async def create_violation_event(
         station_id=cctv.station_fk,
         payload=payload,
     )
+    logger.info(f"🟡 HTTP POST instance={INSTANCE_ID}, station={cctv.station_fk}")
 
     # 13. 응답 (스키마 사용)
     return CreateViolationResponse(

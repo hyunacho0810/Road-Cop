@@ -4,8 +4,11 @@ import socketio
 from urllib.parse import parse_qs
 from socketio.exceptions import ConnectionRefusedError
 import logging
+import uuid
 
 logger = logging.getLogger("uvicorn.error")
+INSTANCE_ID = uuid.uuid4().hex
+
 
 # CORS는 필요에 따라 조정
 sio = socketio.AsyncServer(
@@ -41,7 +44,7 @@ async def connect(sid, environ, auth):
         room = f"station_{station_id}"
         # 연결 완료 메세지
         await sio.enter_room(sid, room)
-        
+
         # room에 연결된 클라이언트 수 확인
         room_info = sio.manager.rooms.get(room, set())
         connected_count = len(room_info) if room_info else 0
