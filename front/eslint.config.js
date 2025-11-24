@@ -80,7 +80,7 @@ export default [
       }],
       
       // === 일반 JavaScript 규칙 ===
-      'no-console': 'warn',
+      // 'no-console': 'warn',
       'no-debugger': 'error',
     }
   },
@@ -88,14 +88,14 @@ export default [
   {
     files: ['**/lib/dev.ts'],
     rules: {
-      'no-console': 'off',
+      // 'no-console': 'off',
     },
   },
   // shadcn/ui 컴포넌트 eslint 규칙 예외 
   {
     files: ['**/components/ui/**/*.{ts,tsx}'],
     rules: {
-      'no-console': 'off',
+      // 'no-console': 'off',
       '@typescript-eslint/no-unused-vars': 'off',
       '@typescript-eslint/no-explicit-any': 'off',
       'react/prop-types': 'off',
