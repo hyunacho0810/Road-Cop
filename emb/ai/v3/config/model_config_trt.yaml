@@ -1,0 +1,68 @@
+# Road-Cop Model Configuration (TensorRT)
+# TensorRT 엔진을 직접 사용하여 최대 성능 달성
+
+# YOLO Detection (Crosswalk + Stopline) - TensorRT
+yolo:
+  # 차량 검출 모델 (TensorRT Engine)
+  vehicle_model_path: "emb/ai/v3/checkpoints/car_detect/yolov8n.engine"
+  # 횡단보도/정지선 검출 모델 (TensorRT Engine)
+  crosswalk_model_path: "emb/ai/v3/checkpoints/yolo_crosswalk/yolov8n_crosswalk_stopline.engine"
+  device: "cuda"  # TensorRT uses GPU by default
+  conf_threshold: 0.3
+  iou_threshold: 0.5
+
+
+# Lane Detection (U-Net Segmentation)
+# NOTE: Lane segmentation은 PyTorch 사용 (TensorRT 변환 복잡도 높음)
+lane:
+  model_path: "emb/ai/v3/checkpoints/line_detect/lane_seg_epoch40.pt"
+  device: "cuda"
+  confidence_threshold: 0.5
+
+# Vehicle Tracker
+tracker:
+  iou_threshold: 0.3
+  max_age: 30
+  min_hits: 3
+
+# Scene Classifier
+scene:
+  min_crosswalks: 4
+  parallel_threshold: 15.0
+  perpendicular_threshold: [80, 100]
+
+# Violation Detection
+violation:
+  # Confidence threshold for violation detection
+  min_confidence: 0.8
+
+  # Type 3: Solid line violation
+  lane_distance_threshold: 30.0
+  straddle_time_threshold: 3.0
+
+  # Type 4: Lane change prohibition
+  lane_change_window: 3.0
+
+  # Type 5: Simultaneous 2-lane change
+  simultaneous_window: 4.0
+
+  # Type 7: Tailgating
+  dwell_time_threshold: 5.0
+  overlap_ratio_threshold: 0.3
+
+  # Visualization
+  enable_visualization: true
+  save_violation_frames: true
+
+# Video Processing
+video:
+  fps: 15.0
+  buffer_seconds: 5.0
+  future_seconds: 5.0
+
+# Output
+output:
+  base_dir: "outputs/violations"
+  save_image: true
+  save_video: true
+  save_json: true

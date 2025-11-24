@@ -77,7 +77,8 @@ fastapi_app = FastAPI(
     lifespan=lifespan,
     docs_url="/docs" if ENV == "development" else None,
     redoc_url="/redoc" if ENV == "development" else None,
-    openapi_url="/openapi.json" if ENV == "development" else None
+    openapi_url="/openapi.json" if ENV == "development" else None,
+    # redirect_slashes=True (기본값) - trailing slash 자동 처리
 )
 
 fastapi_app.add_middleware(
