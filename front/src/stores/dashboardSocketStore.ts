@@ -43,7 +43,7 @@ export const useDashboardSocketStore = create<DashboardSocketState>((set, get) =
   const connectSocket = (stationId: string) => {
     const currentSocket = get().socket
     if (currentSocket?.connected) {
-      dev.log("Socket already connected")
+      console.log("Socket already connected")
       return
     }
 
@@ -71,7 +71,7 @@ export const useDashboardSocketStore = create<DashboardSocketState>((set, get) =
       // 대시보드 업데이트 이벤트 리스너
       socket.on('update', (data: unknown) => {
         try {
-          dev.log("Socket.IO message received:", data)
+          console.log("Socket.IO message received:", data)
           
           // 메시지 형식에 따라 처리
           if (data && typeof data === "object") {
@@ -82,7 +82,7 @@ export const useDashboardSocketStore = create<DashboardSocketState>((set, get) =
               // 직접 DashboardSocketData 형식
               get().updateFromSocket(data as DashboardSocketData)
             } else {
-              dev.log("Unknown message format:", data)
+              console.log("Unknown message format:", data)
             }
           }
         } catch (error) {
@@ -128,7 +128,7 @@ export const useDashboardSocketStore = create<DashboardSocketState>((set, get) =
      * 대시보드 소켓 데이터 업데이트
      */
     updateFromSocket: (payload: DashboardSocketData) => {
-      dev.log("Updating from socket:", payload)
+      console.log("Updating from socket:", payload)
       set((state) => {
         const nextTodayByType = {
           ...state.todayByType,
