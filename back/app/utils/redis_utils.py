@@ -17,6 +17,13 @@ TOKEN_BLACKLIST_PREFIX = os.getenv("TOKEN_BLACKLIST_PREFIX")
 DASHBOARD_SNAPSHOT_PREFIX = os.getenv("DASHBOARD_SNAPSHOT_PREFIX")
 DASHBOARD_SNAPSHOT_TTL = os.getenv("DASHBOARD_SNAPSHOT_TTL")
 
+# 🔥 디버깅: 환경변수 출력
+print("🔍 Redis 환경변수 확인:")
+print(f"  REDIS_HOST: {REDIS_HOST}")
+print(f"  REDIS_PORT: {REDIS_PORT} (type: {type(REDIS_PORT)})")
+print(f"  REDIS_PASSWORD: {'***' if REDIS_PASSWORD else 'None'} (length: {len(REDIS_PASSWORD) if REDIS_PASSWORD else 0})")
+print(f"  REDIS_DB: {REDIS_DB} (type: {type(REDIS_DB)})")
+
 # Redis 클라이언트 생성
 try:
     redis_client = redis.Redis(
