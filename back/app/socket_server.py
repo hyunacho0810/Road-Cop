@@ -49,6 +49,7 @@ async def connect(sid, environ, auth):
         room_info = sio.manager.rooms.get(room, set())
         connected_count = len(room_info) if room_info else 0
         logger.info(f"✅ [Socket] 연결 성공: sid={sid}, station_id={station_id}, room={room}, room_clients={connected_count}")
+        logger.info(f"🟢 WS CONNECT instance={INSTANCE_ID}, sid={sid}, room=station_{station_id}")
 
     except Exception as e:
         logger.error(f"❌ [Socket] 연결 실패: sid={sid}, error={e}", exc_info=True)
