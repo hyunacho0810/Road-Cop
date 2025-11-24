@@ -46,20 +46,31 @@ except redis.ConnectionError as e:
 # ========== 🔥 Socket.IO용 비동기 Redis URL 생성 ==========
 def get_redis_url() -> str:
     """Socket.IO AsyncRedisManager용 URL 반환"""
-    # Redis URL 형식: redis://[username][:password]@host:port/db
-    # 포트와 DB를 정수로 변환 (문자열이어도 URL에 넣기 전에 검증)
-    try:
-        port = int(REDIS_PORT)
-        db = int(REDIS_DB)
-    except (ValueError, TypeError) as e:
-        raise ValueError(f"REDIS_PORT 또는 REDIS_DB가 정수가 아닙니다: {e}")
 
+    # 환경변수 검증
+    if not REDIS_HOST or not REDIS_PORT or not REDIS_DB:
+        raise ValueError("Redis 환경변수가 설정되지 않았습니다")
+
+    # 🔥 중요: URL 인코딩이 필요한 특수문자 처리
+    from urllib.parse import quote_plus
+
+    host = REDIS_HOST
+    port = REDIS_PORT  # 문자열 그대로 사용 (URL에서는 문자열)
+    db = REDIS_DB
+
+    # 비밀번호가 있으면 URL 인코딩 (특수문자 대응)
     if REDIS_PASSWORD:
-        # 비밀번호가 있을 때: redis://:password@host:port/db
-        return f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{port}/{db}"
+        # 🔥 비밀번호 URL 인코딩
+        encoded_password = quote_plus(REDIS_PASSWORD)
+        url = f"redis://:{encoded_password}@{host}:{port}/{db}"
     else:
-        # 비밀번호가 없을 때: redis://host:port/db
-        return f"redis://{REDIS_HOST}:{port}/{db}"
+        url = f"redis://{host}:{port}/{db}"
+
+    # 디버깅용 출력 (비밀번호 마스킹)
+    safe_url = url.replace(encoded_password if REDIS_PASSWORD else "", "***")
+    print(f"🔗 생성된 Redis URL: {safe_url}")
+
+    return url
 
 # ========== 비동기 Redis 연결 테스트 함수 ==========
 async def test_async_redis_connection():
