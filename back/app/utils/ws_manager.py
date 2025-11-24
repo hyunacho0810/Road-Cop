@@ -28,6 +28,7 @@ class WSManager:
         형태로 내려주되 channel만 Socket.IO로 바뀜
         """
         room = self._room_name(station_id)
+        print(f"WebSocket 전송: {payload}")
         await sio.emit(
             "update",
             {"type": "update", "payload": payload},
