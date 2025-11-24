@@ -10,4 +10,5 @@ def today_range() -> Tuple[datetime, datetime]:
     seoul_tz = timezone(timedelta(hours=9))
     now = datetime.now(seoul_tz)
     start = now.replace(hour=0, minute=0, second=0, microsecond=0)
+    start -= timedelta(days=1)
     return start.astimezone(timezone.utc), now.astimezone(timezone.utc)

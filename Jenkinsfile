@@ -140,9 +140,9 @@ ENDSSH
                         docker-compose rm -f backend-\$TARGET
                         docker-compose up -d backend-\$TARGET
                         
-                        # 헬스체크 (초기 대기 10초로 단축, 재시도 간격 3초)
+                        # 헬스체크 (초기 대기 5초로 단축, 재시도 간격 3초)
                         echo "⏳ Waiting for backend to start..."
-                        sleep 10
+                        sleep 5
                         
                         # 헬스체크 (최대 30초)
                         for i in {1..10}; do
