@@ -1,8 +1,11 @@
 # app/utils/ws_manager.py
 from __future__ import annotations
 from typing import Dict, Any
+import logging
 
 from app.socket_server import sio   # Socket.IO 서버 인스턴스 가져오기
+
+logger = logging.getLogger("uvicorn.error")
 
 class WSManager:
     """
@@ -28,10 +31,29 @@ class WSManager:
         형태로 내려주되 channel만 Socket.IO로 바뀜
         """
         room = self._room_name(station_id)
-        await sio.emit(
-            "update",
-            {"type": "update", "payload": payload},
-            room=room,
-        )
+        message = {"type": "update", "payload": payload}
+        
+        # room에 연결된 클라이언트 수 확인
+        try:
+            # Socket.IO의 room 관리 기능 사용
+            # sio.manager.rooms는 현재 연결된 room 정보를 담고 있음
+            room_info = sio.manager.rooms.get(room, set())
+            connected_clients = len(room_info) if room_info else 0
+            logger.info(f"📡 [WSManager] 브로드캐스트 시도: room={room}, station_id={station_id}, connected_clients={connected_clients}, event=update")
+            logger.info(f"📦 [WSManager] Payload: {payload}")
+        except Exception as e:
+            logger.warning(f"⚠️ [WSManager] Room 정보 확인 실패: {e}")
+            connected_clients = 0
+        
+        try:
+            await sio.emit(
+                "update",
+                message,
+                room=room,
+            )
+            logger.info(f"✅ [WSManager] 브로드캐스트 성공: room={room}, connected_clients={connected_clients}")
+        except Exception as e:
+            logger.error(f"❌ [WSManager] 브로드캐스트 실패: room={room}, error={e}", exc_info=True)
+            raise
 
 ws_manager = WSManager()
