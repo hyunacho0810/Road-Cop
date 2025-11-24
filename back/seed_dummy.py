@@ -55,7 +55,7 @@ with engine.begin() as conn:
     # -----------------------------
     # 1) police_station
     # -----------------------------
-    jinju_id = 0
+    gangnam_id = 0
     with open("cctv_mapping/police_station_with_code.csv", "r", encoding="utf-8") as police_raw:
         lines = csv.reader(police_raw)
         header = next(lines)
@@ -73,8 +73,8 @@ with engine.begin() as conn:
             if station_row is None:
                 final_code = "RC-" + code + "-" + ran
                 # 디버깅용 진주 경찰서 정보 출력
-                if station_name == "진주 경찰서":
-                    print(f"진주 경찰서 ID/PW: {final_code}")
+                if station_name == "서울 강남 경찰서":
+                    print(f"서울 강남 경찰서 ID/PW: {final_code}")
 
                 res = conn.execute(
                     insert(police_station).values(
@@ -91,8 +91,8 @@ with engine.begin() as conn:
             else:
                 station_id = station_row.id
 
-            if station_name == "진주 경찰서":
-                jinju_id = station_id
+            if station_name == "서울 강남 경찰서":
+                gangnam_id = station_id
 
     # --------------------------------
     # 2) violation_type
@@ -168,7 +168,7 @@ with engine.begin() as conn:
 
             if row is None:
                 active = True
-                if department_row.id == jinju_id or department_row.id == 245:
+                if department_row.id == gangnam_id or department_row.id == 7:
                     if cctv_name[0] == "[":
                         active = False
                 r = conn.execute(
@@ -198,19 +198,19 @@ with engine.begin() as conn:
             )
 
     # AI CCTV 추가 (진주 경찰서)
-    if jinju_id == 0:
-        jinju_id = 245
+    if gangnam_id == 0:
+        gangnam_id = 7
     ai_cctv = conn.execute(
         insert(cctv).values(
-            station_fk=jinju_id,
-            cctv_name="AI CCTV - 남강전화국 사거리",
-            x_coord=128.117218,
-            y_coord=35.184327,
+            station_fk=gangnam_id,
+            cctv_name="AI CCTV - 멀티캠퍼스",
+            x_coord=127.039646,
+            y_coord=37.501286,
             is_active=True,
         ).returning(cctv.c.id)
     )
     ai_id = ai_cctv.scalar_one()
-    ai_token_data = create_cctv_token(ai_id, jinju_id)
+    ai_token_data = create_cctv_token(ai_id, gangnam_id)
     conn.execute(
         update(cctv).where(cctv.c.id == ai_id).values(
             device_token=ai_token_data["token"],
@@ -226,11 +226,11 @@ with engine.begin() as conn:
     detected_now = datetime.now(timezone.utc)
     ev_defs = [
         # tag,     code,  cctv_id, plate,   detected_at offset (days)
-        ("E1", "SOLID_LINE_CHANGE", 491, "12가3456", detected_now - timedelta(days=2)),
-        ("E2", "LANE_CROSSING", 491, "34나5678", detected_now - timedelta(days=1)),
-        ("E3", "LANE_CROSSING", 491, "56다7890", detected_now - timedelta(days=0)),
-        ("E4", "DOUBLE_LANE_CHANGE", 491, "78라1234", detected_now - timedelta(days=0)),
-        ("E5", "STOP_LINE", 491, "90마5678", detected_now - timedelta(days=0)),
+        ("E1", "SOLID_LINE_CHANGE", 11095, "12가3456", detected_now - timedelta(days=2)),
+        ("E2", "LANE_CROSSING", 11095, "34나5678", detected_now - timedelta(days=1)),
+        ("E3", "LANE_CROSSING", 11095, "56다7890", detected_now - timedelta(days=0)),
+        ("E4", "DOUBLE_LANE_CHANGE", 11095, "78라1234", detected_now - timedelta(days=0)),
+        ("E5", "STOP_LINE", 11095, "90마5678", detected_now - timedelta(days=0)),
     ]
     tag_to_event_id: Dict[str, int] = {}
     for tag, vt_code, cctv_id, plate, detected_at in ev_defs:

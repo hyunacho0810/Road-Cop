@@ -155,18 +155,18 @@ def get_dashboard(
     print(f"\n{'=' * 50}")
     print(f"[Dashboard] 요청 station_id: {me.id}")
 
-    # # 🔍 1. 캐시 확인
-    # cached_data = get_cached_station_snapshot(me.id)
-    # if cached_data:
-    #     record_cache_hit()  # 🔥 통계 기록
-    #     print(f"[Dashboard] ✅ 캐시에서 반환")
-    #     return {
-    #         "success": True,
-    #         "data": cached_data
-    #     }
-    #
-    # record_cache_miss()  # 🔥 통계 기록
-    # print(f"[Dashboard] 💨 캐시 미스 - DB 조회 시작")
+    # 🔍 1. 캐시 확인
+    cached_data = get_cached_station_snapshot(me.id)
+    if cached_data:
+        record_cache_hit()  # 🔥 통계 기록
+        print(f"[Dashboard] ✅ 캐시에서 반환")
+        return {
+            "success": True,
+            "data": cached_data
+        }
+
+    record_cache_miss()  # 🔥 통계 기록
+    print(f"[Dashboard] 💨 캐시 미스 - DB 조회 시작")
 
     # 2. 경찰서 존재 여부 확인
     station = db.get(PoliceStation, me.id)
@@ -240,15 +240,15 @@ def get_dashboard(
         status=status,
     )
 
-    # # 🔥 9. 캐시 저장
-    # cache_dict = {
-    #     "cctv_list": [item.model_dump() for item in cctv_list],
-    #     "type_list": [item.model_dump() for item in type_list],
-    #     "status": status.model_dump(),
-    # }
-    #
-    # print(f"[Dashboard] 🔥 캐시 저장 시작")
-    # cache_station_snapshot(me.id, cache_dict)
+    # 🔥 9. 캐시 저장
+    cache_dict = {
+        "cctv_list": [item.model_dump() for item in cctv_list],
+        "type_list": [item.model_dump() for item in type_list],
+        "status": status.model_dump(),
+    }
+
+    print(f"[Dashboard] 🔥 캐시 저장 시작")
+    cache_station_snapshot(me.id, cache_dict)
     print(f"{'=' * 50}\n")
 
     return DashboardResponse(
