@@ -95,9 +95,21 @@ export default function DashboardMain() {
 
     dev.log("entireStatus - 병합된 타입:", mergedTodayByType)
 
-    // todayTotal은 Socket의 값을 사용 (서버에서 전체 합계를 보내주는 경우)
-    // Socket의 todayTotal이 0이 아니면 전체 합계로 사용, 아니면 초기 데이터의 합계 사용
-    const mergedTodayTotal = todayTotal > 0 ? todayTotal : baseTodayTotal
+    // todayTotal 계산:
+    // 1. Socket의 todayTotal이 0보다 크면 우선 사용 (서버에서 전체 합계를 보내주는 경우)
+    // 2. 초기 데이터가 0건이고 Socket 데이터가 있으면 Socket의 todayTotal 사용 (초기 렌더링 문제 해결)
+    // 3. 그 외에는 병합된 todayByType의 총합을 계산하거나 초기 데이터의 합계 사용
+    let mergedTodayTotal: number
+    if (todayTotal > 0) {
+      // Socket에서 전체 합계를 보내주는 경우
+      mergedTodayTotal = todayTotal
+    } else if (baseTodayTotal === 0 && mergedTodayByType.length > 0) {
+      // 초기 데이터가 0건이고 Socket 데이터가 있는 경우: 병합된 데이터의 총합 계산
+      mergedTodayTotal = mergedTodayByType.reduce((sum, item) => sum + item.count, 0)
+    } else {
+      // 그 외에는 초기 데이터의 합계 사용
+      mergedTodayTotal = baseTodayTotal
+    }
 
     dev.log("entireStatus - 최종 결과:", { mergedTodayByType, mergedTodayTotal })
 

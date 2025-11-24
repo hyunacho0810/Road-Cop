@@ -77,8 +77,8 @@ export default function CCTVSection({
         responsiveScale = BASE_SCALE
         responsiveTranslateY = "-60px"
       } else {
-        responsiveScale = BASE_SCALE * 1.6
-        responsiveTranslateY = "10px"
+        responsiveScale = BASE_SCALE * 1.5
+        responsiveTranslateY = "-10px"
       }
 
       setScale(responsiveScale)
