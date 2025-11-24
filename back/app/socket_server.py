@@ -3,6 +3,9 @@ from __future__ import annotations
 import socketio
 from urllib.parse import parse_qs
 from socketio.exceptions import ConnectionRefusedError
+import logging
+
+logger = logging.getLogger("uvicorn.error")
 
 # CORS는 필요에 따라 조정
 sio = socketio.AsyncServer(
@@ -23,12 +26,12 @@ async def connect(sid, environ, auth):
     try:
         query_string = environ.get("QUERY_STRING", "") or ""
         params = parse_qs(query_string)
-        print(">>> [connect] params =", params)
+        logger.info(f"🔌 [Socket] 연결 시도: sid={sid}, params={params}")
 
         station_ids = params.get("stationId") or params.get("station_id")
         if not station_ids:
             # stationId 안 주면 연결 거부
-            print(">>> [connect] NO stationId, reject")
+            logger.warning(f"❌ [Socket] 연결 거부: stationId 없음, sid={sid}")
             raise ConnectionRefusedError("stationId is required")
 
         station_id = int(station_ids[0])
@@ -38,18 +41,28 @@ async def connect(sid, environ, auth):
         room = f"station_{station_id}"
         # 연결 완료 메세지
         await sio.enter_room(sid, room)
-        print(f">>> [connect] sid={sid} joined {room}")
+        
+        # room에 연결된 클라이언트 수 확인
+        room_info = sio.manager.rooms.get(room, set())
+        connected_count = len(room_info) if room_info else 0
+        logger.info(f"✅ [Socket] 연결 성공: sid={sid}, station_id={station_id}, room={room}, room_clients={connected_count}")
 
     except Exception as e:
-        print(">>> [connect] ERROR:", repr(e))
+        logger.error(f"❌ [Socket] 연결 실패: sid={sid}, error={e}", exc_info=True)
         raise ConnectionRefusedError(str(e))
 
 
 @sio.event
 async def disconnect(sid):
     """연결 종료 시 룸 정리"""
-    session = await sio.get_session(sid)
-    station_id = session.get("station_id") if session else None
-    if station_id is not None:
-        room = f"station_{station_id}"
-        await sio.leave_room(sid, room)
+    try:
+        session = await sio.get_session(sid)
+        station_id = session.get("station_id") if session else None
+        if station_id is not None:
+            room = f"station_{station_id}"
+            await sio.leave_room(sid, room)
+            logger.info(f"🔌 [Socket] 연결 해제: sid={sid}, station_id={station_id}, room={room}")
+        else:
+            logger.warning(f"⚠️ [Socket] 연결 해제: sid={sid}, station_id 정보 없음")
+    except Exception as e:
+        logger.error(f"❌ [Socket] 연결 해제 중 오류: sid={sid}, error={e}", exc_info=True)
