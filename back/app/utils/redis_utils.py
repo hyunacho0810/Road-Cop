@@ -21,9 +21,9 @@ DASHBOARD_SNAPSHOT_TTL = os.getenv("DASHBOARD_SNAPSHOT_TTL")
 try:
     redis_client = redis.Redis(
         host=REDIS_HOST,
-        port=REDIS_PORT,
-        password=REDIS_PASSWORD,
-        db=REDIS_DB,
+        port=int(REDIS_PORT),
+        password=REDIS_PASSWORD if REDIS_PASSWORD else None,
+        db=int(REDIS_DB),
         decode_responses=True,  # 중요! 이거 있어야 str로 반환
         socket_connect_timeout=5,
         socket_timeout=5,
@@ -40,20 +40,27 @@ except redis.ConnectionError as e:
 def get_redis_url() -> str:
     """Socket.IO AsyncRedisManager용 URL 반환"""
     # Redis URL 형식: redis://[username][:password]@host:port/db
+    # 포트와 DB를 정수로 변환 (문자열이어도 URL에 넣기 전에 검증)
+    try:
+        port = int(REDIS_PORT)
+        db = int(REDIS_DB)
+    except (ValueError, TypeError) as e:
+        raise ValueError(f"REDIS_PORT 또는 REDIS_DB가 정수가 아닙니다: {e}")
 
     if REDIS_PASSWORD:
         # 비밀번호가 있을 때: redis://:password@host:port/db
-        return f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
+        return f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{port}/{db}"
     else:
         # 비밀번호가 없을 때: redis://host:port/db
-        return f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
+        return f"redis://{REDIS_HOST}:{port}/{db}"
 
 # ========== 비동기 Redis 연결 테스트 함수 ==========
 async def test_async_redis_connection():
     """비동기 Redis 연결 테스트"""
     try:
+        redis_url = get_redis_url()
         async_redis_client = await aioredis.from_url(
-            get_redis_url(),
+            redis_url,
             encoding="utf-8",
             decode_responses=True
         )
@@ -63,6 +70,8 @@ async def test_async_redis_connection():
         return True
     except Exception as e:
         print(f"❌ Redis 비동기 연결 실패: {e}")
+        import traceback
+        traceback.print_exc()
         return False
 
 
