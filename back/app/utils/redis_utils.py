@@ -39,9 +39,13 @@ except redis.ConnectionError as e:
 # ========== 🔥 Socket.IO용 비동기 Redis URL 생성 ==========
 def get_redis_url() -> str:
     """Socket.IO AsyncRedisManager용 URL 반환"""
+    # Redis URL 형식: redis://[username][:password]@host:port/db
+
     if REDIS_PASSWORD:
+        # 비밀번호가 있을 때: redis://:password@host:port/db
         return f"redis://:{REDIS_PASSWORD}@{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
     else:
+        # 비밀번호가 없을 때: redis://host:port/db
         return f"redis://{REDIS_HOST}:{REDIS_PORT}/{REDIS_DB}"
 
 # ========== 비동기 Redis 연결 테스트 함수 ==========
