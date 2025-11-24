@@ -546,17 +546,7 @@ def get_violation_details(
             media_files=media,
         )
     )
-@router.post(
-    "",
-    status_code=201,
-    response_model=CreateViolationResponse,
-    responses={
-        403: {"model": ErrorResponse, "description": "토큰 불일치"},
-        404: {"model": ErrorResponse, "description": "CCTV 없음 또는 위반 유형 없음"},
-        409: {"model": ErrorResponse, "description": "중복 이벤트"},
-        413: {"model": ErrorResponse, "description": "파일 크기 초과"}
-    }
-)
+
 @router.put(
     "/{violationId:int}",
     status_code=status.HTTP_204_NO_CONTENT,
