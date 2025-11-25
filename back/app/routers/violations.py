@@ -613,7 +613,7 @@ async def complete_upload(
         raise HTTPException(500, "video transcode failed.")
 
     # 3) 상태 업데이트 및 Notice / QR 생성 (기존 로직 그대로)
-    now_utc = datetime.now(timezone.utc)
+    now_utc = datetime.now(timezone(timedelta(hours=9)))
     event.status = "SUCCEED"
     event.updated_at = now_utc
 
