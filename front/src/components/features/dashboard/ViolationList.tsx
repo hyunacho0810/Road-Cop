@@ -1,8 +1,7 @@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import Typography from "@/components/ui/typography"
 import { Button } from "@/components/ui/button"
-import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
-import { RefreshCw } from "lucide-react"
+import { RefreshCw, ChevronDown, ChevronUp } from "lucide-react"
 import { formatTime } from "@/utils/format"
 import { useViolations } from "@/hooks/queries/useViolations"
 import { useServerPagination } from "@/hooks/usePagination"
@@ -10,12 +9,13 @@ import { dev } from "@/lib/dev"
 import Loading from "@/components/common/Loading"
 import PaginationControls from "@/components/common/PaginationControls"
 import ViolationDetailContent from "./ViolationDetailContent"
-import { useState, useEffect, useRef } from "react"
+import { useState, useEffect, useRef, Fragment } from "react"
 
 export default function ViolationList({ cctvId }: { readonly cctvId: number }) {
   const cctvIdNumber = Number(cctvId)
   const pageSize = 8
   const [refreshStatus, setRefreshStatus] = useState<"idle" | "loading" | "success">("idle")
+  const [expandedViolationId, setExpandedViolationId] = useState<number | null>(null)
   const prevIsFetchingRef = useRef(false)
 
   /**
@@ -134,83 +134,91 @@ export default function ViolationList({ cctvId }: { readonly cctvId: number }) {
           <div className="text-muted-foreground py-0">위반 내역 정보가 존재하지 않습니다.</div>
         ) : (
           <div className="flex-1 min-h-0 overflow-y-auto pr-1">
-            <Accordion type="single" collapsible className="w-full">
-              <Table className="w-full [&_table]:table-fixed">
-                <TableHeader>
-                  <TableRow className="hover:bg-transparent">
-                    <TableHead className="w-[150px] font-bold">위반 코드</TableHead>
-                    <TableHead className="w-[200px] font-bold">위반 유형</TableHead>
-                    <TableHead className="w-[200px] font-bold">발생 시간</TableHead>
-                    <TableHead className="w-[120px] font-bold"> </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody className="flex-1">
-                  {Array.from({ length: pageSize }, (_, index) => {
-                    const violation = items[index]
+            <Table className="w-full [&_table]:table-fixed">
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="w-[150px] font-bold">위반 코드</TableHead>
+                  <TableHead className="w-[200px] font-bold">위반 유형</TableHead>
+                  <TableHead className="w-[200px] font-bold">발생 시간</TableHead>
+                  <TableHead className="w-[120px] font-bold"> </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody className="flex-1">
+                {Array.from({ length: pageSize }, (_, index) => {
+                  const violation = items[index]
 
-                    // 데이터가 없는 경우 빈 행 렌더링 (레이아웃 유지를 위해)
-                    if (!violation) {
-                      return (
-                        <TableRow key={`empty-${total - index}`} className="py-2">
-                          <TableCell className="py-2 ">
-                            <span className="opacity-0 select-none pointer-events-none">-</span>
-                          </TableCell>
-                          <TableCell className="py-2">
-                            <span className="opacity-0 select-none pointer-events-none">-</span>
-                          </TableCell>
-                          <TableCell className="py-2">
-                            <span className="opacity-0 select-none pointer-events-none">-</span>
-                          </TableCell>
-                          <TableCell className="py-2">
-                            <Button variant="outline" size="sm" className="opacity-0 pointer-events-none ">
-                              상세보기
-                            </Button>
-                          </TableCell>
-                        </TableRow>
-                      )
-                    }
-
+                  // 데이터가 없는 경우 빈 행 렌더링 (레이아웃 유지를 위해)
+                  if (!violation) {
                     return (
-                      <AccordionItem
-                        key={violation.violationId}
-                        value={`violation-${violation.violationId}`}
-                        className="contents"
-                      >
-                        <TableRow className="py-2 border-b !border-b">
-                          <TableCell className="py-2 min-w-[200px]">
-                            {violation.noticeNumber ?? "처리중인 데이터입니다."}
-                          </TableCell>
-                          <TableCell className="py-2">{violation.violationName}</TableCell>
-                          <TableCell className="py-2">{formatTime(violation.detectedAt)}</TableCell>
-                          <TableCell className="py-2">
-                            {violation.noticeNumber ? (
-                              <AccordionTrigger className="[&>svg]:hidden [&>header]:w-full [&>header]:flex [&>header]:justify-center p-0 h-auto border-0 bg-transparent hover:bg-transparent">
-                                <Button variant="outline" size="sm" className="min-w-[80px]">
-                                  상세보기
-                                </Button>
-                              </AccordionTrigger>
-                            ) : (
-                              <Button variant="outline" size="sm" disabled className="min-w-[80px]">
-                                처리중
-                              </Button>
-                            )}
+                      <TableRow key={`empty-${total - index}`} className="py-2">
+                        <TableCell className="py-2 ">
+                          <span className="opacity-0 select-none pointer-events-none">-</span>
+                        </TableCell>
+                        <TableCell className="py-2">
+                          <span className="opacity-0 select-none pointer-events-none">-</span>
+                        </TableCell>
+                        <TableCell className="py-2">
+                          <span className="opacity-0 select-none pointer-events-none">-</span>
+                        </TableCell>
+                        <TableCell className="py-2">
+                          <Button variant="outline" size="sm" className="opacity-0 pointer-events-none ">
+                            상세보기
+                          </Button>
+                        </TableCell>
+                      </TableRow>
+                    )
+                  }
+
+                  const isExpanded = expandedViolationId === violation.violationId
+
+                  return (
+                    <Fragment key={violation.violationId}>
+                      <TableRow className="py-2 border-b !border-b">
+                        <TableCell className="py-2 min-w-[200px]">
+                          {violation.noticeNumber ?? "처리중인 데이터입니다."}
+                        </TableCell>
+                        <TableCell className="py-2">{violation.violationName}</TableCell>
+                        <TableCell className="py-2">{formatTime(violation.detectedAt)}</TableCell>
+                        <TableCell className="py-2">
+                          {violation.noticeNumber ? (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              className="min-w-[80px] flex items-center gap-1"
+                              onClick={() => {
+                                setExpandedViolationId(isExpanded ? null : violation.violationId)
+                              }}
+                            >
+                              상세보기
+                              {isExpanded ? (
+                                <ChevronUp className="w-4 h-4" />
+                              ) : (
+                                <ChevronDown className="w-4 h-4" />
+                              )}
+                            </Button>
+                          ) : (
+                            <Button variant="outline" size="sm" disabled className="min-w-[80px]">
+                              처리중
+                            </Button>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                      {violation.noticeNumber && isExpanded && (
+                        <TableRow key={`${violation.violationId}-detail`}>
+                          <TableCell colSpan={4} className="p-0">
+                            <div className="overflow-hidden animate-in slide-in-from-top-1 duration-200">
+                              <div className="p-4">
+                                <ViolationDetailContent violationId={violation.violationId} />
+                              </div>
+                            </div>
                           </TableCell>
                         </TableRow>
-                        {violation.noticeNumber && (
-                          <TableRow>
-                            <TableCell colSpan={4} className="p-0">
-                              <AccordionContent>
-                                <ViolationDetailContent violationId={violation.violationId} />
-                              </AccordionContent>
-                            </TableCell>
-                          </TableRow>
-                        )}
-                      </AccordionItem>
-                    )
-                  })}
-                </TableBody>
-              </Table>
-            </Accordion>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </TableBody>
+            </Table>
           </div>
         )}
 

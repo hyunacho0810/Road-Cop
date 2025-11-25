@@ -32,7 +32,6 @@ export default function ViolationDetailContent({ violationId }: { readonly viola
               <ImageSection title="위반 현장" imageSrc={violationDetailData.mediaFiles?.SCENE_IMG || ""} />
             </div>
             <div className="flex flex-col gap-4 flex-1">
-              <ImageSection title="번호판" imageSrc={violationDetailData.mediaFiles?.PLATE_IMG || ""} />
               <ImageSection title="차량" imageSrc={violationDetailData.mediaFiles?.CAR_IMG || ""} />
             </div>
           </div>
