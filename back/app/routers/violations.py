@@ -213,6 +213,7 @@ async def create_violation_event(
                     CCTV.station_fk == cctv.station_fk,
                     ViolationEvent.detected_at >= start_utc,
                     ViolationEvent.detected_at < end_utc,
+                    ViolationEvent.status != 'DELETED'
                 )
                 .group_by(ViolationType.code, ViolationType.violation_name)
             )
@@ -370,7 +371,7 @@ def get_cctv_violations(
             ViolationEvent.detected_at >= start,
             ViolationEvent.detected_at <= now,
             # 필요 시 상태 제한:
-            # ViolationEvent.status.in_(["PENDING", "SUCCEED"])
+            ViolationEvent.status != 'DELETED'
         )
     )
 
