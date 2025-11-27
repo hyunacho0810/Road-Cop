@@ -63,7 +63,8 @@ class RoadCopPipeline:
             vehicle_model_path=self.config['yolo']['vehicle_model_path'],
             crosswalk_model_path=self.config['yolo']['crosswalk_model_path'],
             device=self.config['yolo']['device'],
-            conf_threshold=self.config['yolo']['conf_threshold'],
+            vehicle_conf_threshold=self.config['yolo']['vehicle_conf_threshold'],
+            crosswalk_conf_threshold=self.config['yolo']['crosswalk_conf_threshold'],
             crosswalk_every_n=self.config['yolo'].get('crosswalk_every_n', 3)  # 🚀 최적화
         )
 

@@ -7,10 +7,11 @@ yolo:
   # 횡단보도/정지선 검출 모델
   crosswalk_model_path: "emb/ai/v5/checkpoints/yolo_crosswalk/best.engine"
   device: "cuda" # Use CUDA for GPU acceleration on Jetson Orin Nano
-  conf_threshold: 0.30  # 0.45 → 0.35로 낮춰서 횡단보도 검출 민감도 증가
+  vehicle_conf_threshold: 0.35 # 차량 검출 confidence threshold
+  crosswalk_conf_threshold: 0.20 # 횡단보도/정지선 검출 confidence threshold (민감도 증가)
   iou_threshold: 0.5
   # 🚀 최적화: 횡단보도/정지선 검출 주기 (N프레임마다 1회, 나머지는 캐시 사용)
-  crosswalk_every_n: 5  # 5프레임마다 = 약 0.33초마다 (15 FPS 기준)
+  crosswalk_every_n: 5 # 5프레임마다 = 약 0.33초마다 (15 FPS 기준)
 
 # Lane Detection (U-Net Segmentation)
 lane:
@@ -32,7 +33,7 @@ tracker:
 
 # Scene Classifier
 scene:
-  min_crosswalks: 1  # 4 → 2로 변경 (횡단보도 2개 이상이면 사거리)
+  min_crosswalks: 1 # 4 → 2로 변경 (횡단보도 2개 이상이면 사거리)
   parallel_threshold: 15.0
   perpendicular_threshold: [80, 100]
 
