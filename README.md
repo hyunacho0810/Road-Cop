@@ -105,44 +105,7 @@
 
 ## 🏗️ 시스템 아키텍처
 
-### 전체 아키텍처
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│                         Internet                             │
-└────────────────────────┬────────────────────────────────────┘
-                         │
-            ┌────────────▼────────────┐
-            │   Nginx (HTTPS/WSS)     │  ← SSL Termination
-            │   Reverse Proxy          │  ← Load Balancer
-            └────────────┬────────────┘
-                         │
-        ┌────────────────┼────────────────┐
-        │                │                │
-┌───────▼──────┐  ┌─────▼──────┐  ┌─────▼──────┐
-│  Frontend    │  │  Backend   │  │  Backend   │
-│   (React)    │  │   Blue     │  │   Green    │
-│   Nginx      │  │  FastAPI   │  │  FastAPI   │
-└──────────────┘  └─────┬──────┘  └─────┬──────┘
-                        │                │
-        ┌───────────────┴────────────────┴──────────┐
-        │                                            │
-┌───────▼───────┐  ┌──────────┐  ┌────────────┐   │
-│  PostgreSQL   │  │  Redis   │  │    MQTT    │   │
-│   Database    │  │  Cache   │  │   Broker   │   │
-└───────────────┘  └──────────┘  └──────┬─────┘   │
-                                         │         │
-                                  ┌──────▼──────┐  │
-                                  │     EMB     │  │
-                                  │  (Jetson)   │  │
-                                  │ AI Pipeline │  │
-                                  └─────────────┘  │
-                                         │         │
-                                  ┌──────▼──────┐  │
-                                  │   AWS S3    │◄─┘
-                                  │   Storage   │
-                                  └─────────────┘
-```
+![architecture](exec/images/roadcop11.png)
 
 ---
 
@@ -306,50 +269,29 @@ S13P31A302/
 
 ```
 master (main)
-  ├── develop
-  │   ├── feature/auth-improvement
-  │   ├── feature/dashboard-redesign
-  │   └── feature/new-violation-type
-  ├── hotfix/security-patch
-  └── release/v1.0.0
+  ├── release
+  │   ├── be-dev
+  │   ├── fe-dev
+  │   ├── emb-dev
+  │   └── ai-dev
+  └── fix/BE-MQTT-Rollback
 ```
 
 - **master**: 프로덕션 배포 브랜치
-- **develop**: 개발 통합 브랜치
-- **/dev***: 기능 개발 브랜치
-
-### 코드 스타일
-
-#### Backend (Python)
-
-```bash
-# 코드 포맷팅
-black back/
-
-# 린팅
-flake8 back/
-
-# 타입 체크
-mypy back/
-```
-
-#### Frontend (TypeScript)
-
-```bash
-cd front
-
-# 린팅
-npm run lint
-
-# 자동 수정
-npm run lint:fix
-
-# 포맷팅
-npm run format
-```
+- **release**: 개발 통합 브랜치
+- **-dev***: 기능 개발 브랜치
 
 ---
 
+## ⚙️ ERD
+![ERD](exec/images/erd.png)
+
+---
+
+## API 명세서
+- [API 바로가기](https://www.notion.so/API-287d97251a8e80c79a54e5c39cfd7774)
+
+---
 ## 🎬 데모
 
 ### 스크린샷
@@ -430,7 +372,6 @@ QR 코드로 공유된 위반 영상을 모바일에서 바로 확인할 수 있
 ## 📝 문서
 
 - **포팅 매뉴얼**: [exec/포팅매뉴얼.md](exec/포팅매뉴얼.md)
-- **시연 시나리오**: [exec/시연시나리오.md](exec/포팅매뉴얼.md)
 
 ---
 
