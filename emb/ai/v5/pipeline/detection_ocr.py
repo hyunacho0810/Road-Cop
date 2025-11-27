@@ -412,7 +412,7 @@ class LicensePlateDetector:
             }, ...]
         """
         # YOLO로 번호판 영역 검출 (TensorRT 엔진 크기: height=384, width=640)
-        results = self.detection_model(image, conf=self.confidence_threshold, imgsz=(384, 640), verbose=False)
+        results = self.detection_model(image, conf=self.confidence_threshold, imgsz=(640, 640), verbose=False)
 
         plates = []
 
