@@ -28,8 +28,8 @@ export default function NoticeDetail({ noticeData }: Readonly<NoticeDetailProps>
           </div>
           {/* 이미지 섹션 */}
           <div className="flex flex-col gap-2 flex-1">
-            <ImageSection title="차량" imageSrc={noticeData.mediaFiles.CAR_IMG} />
-            <ImageSection title="위반 현장" imageSrc={noticeData.mediaFiles.SCENE_IMG} />
+            <ImageSection className="min-h-[200px]" title="차량" imageSrc={noticeData.mediaFiles.CAR_IMG} />
+            <ImageSection className="min-h-[80px]" title="번호판" imageSrc={noticeData.mediaFiles.PLATE_IMG} />
           </div>
         </div>
         
