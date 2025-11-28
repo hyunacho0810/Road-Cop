@@ -1,0 +1,369 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  /* 커스텀 색상 */
+  --color-police-blue: var(--police-blue);
+  --color-police-yellow: var(--police-yellow);
+  --color-police-red: var(--police-red);
+  --color-police-brown: var(--police-brown);
+  --color-dark-navy: var(--dark-navy);
+  --color-sky-blue: var(--sky-blue);
+  --color-background-gray: var(--background-gray);
+  --color-default-white: var(--default-white);
+  --color-default-black: var(--default-black);
+  
+  /* CCTV 히트맵 색상 */
+  --color-heatmap-level-1: var(--heatmap-level-1);
+  --color-heatmap-level-2: var(--heatmap-level-2);
+  --color-heatmap-level-3: var(--heatmap-level-3);
+  --color-heatmap-level-4: var(--heatmap-level-4);
+  --color-heatmap-level-5: var(--heatmap-level-5);
+  --color-heatmap-level-6: var(--heatmap-level-6);
+
+  /* CCTV 히트맵 색상 코드 */
+  --color-heatmap-v2-level-1: var(--heatmap-v2-level-1);
+  --color-heatmap-v2-level-2: var(--heatmap-v2-level-2);
+  --color-heatmap-v2-level-3: var(--heatmap-v2-level-3);
+  --color-heatmap-v2-level-4: var(--heatmap-v2-level-4);
+  --color-heatmap-v2-level-5: var(--heatmap-v2-level-5);
+  --color-heatmap-v2-level-6: var(--heatmap-v2-level-6);
+
+  /* 차트 색상 */
+  --color-chart-1: var(--chart-1);
+  --color-chart-2: var(--chart-2);
+  --color-chart-3: var(--chart-3);
+  --color-chart-4: var(--chart-4);
+  --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
+  --color-chart-7: var(--chart-7);
+}
+
+:root {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.205 0 0);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.556 0 0);
+  --accent: oklch(0.97 0 0);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.708 0 0);
+  --chart-1: oklch(0.646 0.222 41.116);
+  --chart-2: oklch(0.6 0.118 184.704);
+  --chart-3: oklch(0.398 0.07 227.392);
+  --chart-4: oklch(0.828 0.189 84.429);
+  --chart-5: oklch(0.769 0.188 70.08);
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.205 0 0);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.97 0 0);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.708 0 0);
+
+  /* 커스텀 색상 */
+  --police-blue: oklch(0.312 0.248 243); /* 경찰_파랑 #0054A6 */
+  --police-yellow: oklch(0.901 0.186 97); /* 경찰_노랑 #FFCB05 */
+  --police-red: oklch(0.398 0.319 38); /* 경찰_빨간색 #ED1B2F */
+  --police-brown: oklch(0.336 0.182 42); /* 경찰_갈색 #A4681D */
+  --dark-navy: oklch(0.105 0.122 263); /* 어두운 남색 #14253C */
+  --sky-blue: oklch(0.544 0.257 217); /* 추가 하늘색 #4CAFFF */
+  --background-gray: oklch(0.957 0 0); /* 배경 회색 #EDEDED */
+  --default-white: oklch(0.995 0 0); /* 흰색 #F8F8F8 */
+  --default-black: oklch(0.212 0 0); /* 기본 검정 #333333 */
+
+  /* 차트 색상 (빨간색 1-7) */
+  --chart-1: oklch(0.45 0.28 25); /* 진한 빨강 (#d30000) */
+  --chart-2: oklch(0.55 0.25 25); /* 빨강 (#e93434) */
+  --chart-3: oklch(0.65 0.22 25); /* 연한 빨강 (#f26a6a) */
+  --chart-4: oklch(0.72 0.19 25); /* 부드러운 빨강 (#f79a9a) */
+  --chart-5: oklch(0.78 0.15 25); /* 옅은 빨강 (#fbbcbc) */
+  --chart-6: oklch(0.84 0.12 25); /* 살구빛 빨강 (#fcdede) */
+  --chart-7: oklch(0.9 0.08 25); /* 아주 연한 빨강 (#fff0f0) */
+
+  /* CCTV 히트맵 색상 */
+  --heatmap-level-1: #a6d3f7 ; /* Level 1: 0~10 (원활) - 아주 연한 하늘 */
+  --heatmap-level-2: #81C784 ; /* Level 2: 11~25 (다소 원활) - 부드러운 연초록 */
+  --heatmap-level-3: #FFD54F; /* Level 3: 26~40 (보통) - 은은한 주황빛 노랑 */
+  --heatmap-level-4: #FFB74D; /* Level 4: 41~60 (주의) - 부드러운 주황 */
+  --heatmap-level-5: #FF7043; /* Level 5: 61~80 (혼잡) - 선명한 주황빨강 */
+  --heatmap-level-6: #E53935; /* Level 6: 81+ (위험) - 강렬한 빨강 */
+
+  /* CCTV 히트맵 색상 코드 */
+  --heatmap-v2-level-1: #00FF00; /* Level 1: 0~10 (원활) - 밝은 초록 */
+  --heatmap-v2-level-2: #66FF00; /* Level 2: 11~25 (다소 원활) - 연두 */
+  --heatmap-v2-level-3: #FFFF00; /* Level 3: 26~40 (보통) - 노랑 */
+  --heatmap-v2-level-4: #FF9900; /* Level 4: 41~60 (주의) - 주황 */
+  --heatmap-v2-level-5: #FF3300; /* Level 5: 61~80 (혼잡) - 진한 주황-빨강 */
+  --heatmap-v2-level-6: #FF0000; /* Level 6: 81 이상 (위험) - 빨강 */
+}
+
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.205 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.205 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.922 0 0);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.269 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.269 0 0);
+  --muted-foreground: oklch(0.708 0 0);
+  --accent: oklch(0.269 0 0);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.556 0 0);
+  --chart-1: oklch(0.488 0.243 264.376);
+  --chart-2: oklch(0.696 0.17 162.48);
+  --chart-3: oklch(0.769 0.188 70.08);
+  --chart-4: oklch(0.627 0.265 303.9);
+  --chart-5: oklch(0.645 0.246 16.439);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.488 0.243 264.376);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.269 0 0);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 10%);
+  --sidebar-ring: oklch(0.556 0 0);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+/* 폰트 설정 */
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Thin.woff2") format("woff2");
+  font-weight: 100;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-ExtraLight.woff2") format("woff2");
+  font-weight: 200;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Light.woff2") format("woff2");
+  font-weight: 300;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Medium.woff2") format("woff2");
+  font-weight: 500;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-SemiBold.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Bold.woff2") format("woff2");
+  font-weight: 700;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-ExtraBold.woff2") format("woff2");
+  font-weight: 800;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Pretendard";
+  src: url("https://cdn.jsdelivr.net/gh/projectnoonnu/pretendard@1.0/Pretendard-Black.woff2") format("woff2");
+  font-weight: 900;
+  font-display: swap;
+}
+
+/* 기본 레이아웃 클래스 */
+
+html {
+  font-family: "Pretendard", sans-serif;
+  font-weight: 400;
+  color: var(--default-black);
+}
+
+/* 페이지 최상위 컨테이너 */
+
+.page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  font-family: "Pretendard", sans-serif;
+  font-weight: 400;
+  color: var(--default-black);
+  background-color: var(--background-gray);
+}
+
+/* 페이지 헤더 영역 */
+.page-header {
+  display: flex;
+  flex-shrink: 0;
+  flex-direction: row;
+  justify-content: space-between;
+  align-items: center;
+  background-color: var(--dark-navy);
+  padding: 1rem;
+}
+
+/* 페이지 본문 영역 */
+.page-body {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.page-body-center {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+
+.has-header {
+  flex-grow: 1;
+}
+
+/* 페이지 컴포넌트 컨테이너 */
+.section {
+  /* Box sizing */
+  box-sizing: border-box;
+
+  /* Layout */
+  display: flex;
+  flex-direction: column;
+  padding: 48px;
+
+  /* Background & Border */
+  background: var(--default-white);
+  border: 1.036px solid var(--background-gray);
+  box-shadow: 0px 4.143px 4.143px var(--background-gray);
+  border-radius: 20.714px;
+}
+
+/* 페이지 컴포넌트 컨테이너 */
+.min-section {
+  /* Box sizing */
+  box-sizing: border-box;
+
+  /* Layout */
+  display: flex;
+  flex-direction: column;
+  padding: 16px;
+  gap: 16px;
+
+  /* Background & Border */
+  background: var(--default-white);
+  border: 1.036px solid var(--background-gray);
+  box-shadow: 0px 4.143px 4.143px var(--background-gray);
+  border-radius: 20.714px;
+}
+
+/* 아이콘 커스텀 스타일 */
+.icon-btn-white {
+  @apply hover:cursor-pointer;
+  &:active {
+    color: var(--police-yellow);
+  }
+  color: var(--default-white);
+  &:hover {
+    color: var(--police-yellow);
+  }
+}
+
+.icon-btn-black {
+  @apply hover:cursor-pointer;
+  &:active {
+    color: var(--police-yellow);
+  }
+  color: var(--default-white);
+  &:hover {
+    color: var(--police-yellow);
+  }
+}
+
+.scrollbar-hide::-webkit-scrollbar {
+  display: none; 
+}

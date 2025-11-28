@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# Virtual Environment
+venv/
+env/
+ENV/
+.venv
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Logs
+*.log
+data/logs/*
+
+# Outputs (빌드 시 제외, 런타임에 생성)
+data/outputs/*
+data/temp/*
+
+# Tests
+tests/
+*.pytest_cache/
+
+# Documentation
+docs/
+
+# Git
+.git/
+.gitignore
+
+# Model weights (용량 큰 파일은 별도 관리)
+# weights/*.pt
+# weights/*.pth
+
+# Jupyter
+*.ipynb
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
