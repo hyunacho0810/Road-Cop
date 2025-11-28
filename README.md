@@ -4,14 +4,12 @@
 
 <div align="center">
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Python](https://img.shields.io/badge/Python-3.9-3776AB?logo=python&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-0.119.0-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-19.1.1-61DAFB?logo=react&logoColor=black)
 ![Docker](https://img.shields.io/badge/Docker-24.x-2496ED?logo=docker&logoColor=white)
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15-4169E1?logo=postgresql&logoColor=white)
-
-[데모 보기](#데모) · [문서](#문서) · [이슈 제기](../../issues)
+![PyTorch](https://img.shields.io/badge/PyTorch-2.2.0-EE4C2C?logo=pytorch&logoColor=white)
 
 </div>
 
@@ -42,9 +40,9 @@
 
 현대 도시의 교통 안전 관리는 인력과 시간의 제약으로 인해 한계가 있습니다. Road-Cop은 AI와 엣지 컴퓨팅 기술을 활용하여 다음 문제를 해결합니다:
 
-- 🚨 **실시간 위반 탐지**: CCTV 영상에서 교통 위반을 실시간으로 감지
-- 📊 **데이터 기반 분석**: 위반 통계 및 패턴 분석을 통한 정책 수립 지원
-- 🤖 **자동화된 관리**: 인력 투입 없이 24시간 모니터링 가능
+- 🚨 **실시간 위반 탐지**: CCTV 영상에서 AI 파이프라인을 통해 교통 위반을 실시간으로 감지
+- 📊 **자동화된 고지서 발금**: 위반사항이 탐지된 경우, 자동으로 위반 상황에 대한 자료를 바탕으로 전자 고지서 생성
+- 🤖 **경찰 관할구역 별 모니터링**: 경찰 관할구역 별 ID를 통해 관내 CCTV 별 위반사항을 시각화
 
 ### 프로젝트 목적
 
@@ -59,12 +57,26 @@
 
 ### 1. 실시간 교통 위반 탐지
 
-- **AI 기반 분석**: YOLOv8, LaneATT 등 최신 딥러닝 모델 활용
-- **다양한 위반 유형 지원**:
-  - 불법 유턴
+- **AI 기반 분석**: Segmentation기반 모델, YOLOv8을 등 다양한 PyTorch기반 딥러닝 모델 활용
+- **5가지 모델**:
+
+  - 차선 인식 모델(Segmentation, UNet 기반)
+  - 차량인식 모델(Yolov8n을 Fine-Tuning, 전이학습)
+  - 횡단보도, 정지선 인식 모델(Yolov8n을 Fine-Tuning, 전이학습)
+  - 차량 번호판 영역 인식 모델(License Plate Detection)
+  - 차량 번호 인식 모델(CRNN 기반 OCR)
+
+- **AI 파이프라인**: 사거리 모드, 일반도로 모드 별로 위반 상황을 구분하여 모델 호출 최소화. 위반이 탐지된 경우, 위반 상황에 대한 영상(5초), 위반 상황 이미지, 위반 차량 확대 이미지, 위반 차량 번호판 이미지, 위반 상황에 대한 정보를 JSON 형식으로 전달.
+- **7가지 위반 유형 지원**:
+
+  - 실선구간 차선 변경
+  - 동시 차선 변경
+  - 차선 물기
+  - 2개 차로 연속 변경
   - 중앙선 침범
-  - 횡단보도 보행자 방해
-  - 신호 위반
+  - 정지선 침범
+  - 꼬리물기
+
 - **엣지 디바이스 지원**: NVIDIA Jetson Nano를 통한 현장 추론
 
 ### 2. 실시간 대시보드
@@ -113,70 +125,59 @@
 
 ### Backend
 
-| 기술 | 버전 | 용도 |
-|------|------|------|
-| **Python** | 3.9 | 백엔드 언어 |
-| **FastAPI** | 0.119.0 | REST API 프레임워크 |
-| **Uvicorn** | 0.38.0 | ASGI 서버 |
-| **SQLAlchemy** | 2.0.44 | ORM |
-| **Alembic** | 1.16.5 | DB 마이그레이션 |
-| **PostgreSQL** | 15 | 관계형 데이터베이스 |
-| **Redis** | 7 | 캐시 및 세션 저장소 |
-| **Socket.IO** | 5.14.3 | WebSocket 통신 |
-| **APScheduler** | 3.11.1 | 스케줄링 작업 |
-| **PyJWT** | 2.10.1 | JWT 인증 |
-| **Boto3** | 1.40.59 | AWS S3 연동 |
+| 기술            | 버전    | 용도                |
+| --------------- | ------- | ------------------- |
+| **Python**      | 3.9     | 백엔드 언어         |
+| **FastAPI**     | 0.119.0 | REST API 프레임워크 |
+| **Uvicorn**     | 0.38.0  | ASGI 서버           |
+| **SQLAlchemy**  | 2.0.44  | ORM                 |
+| **Alembic**     | 1.16.5  | DB 마이그레이션     |
+| **PostgreSQL**  | 15      | 관계형 데이터베이스 |
+| **Redis**       | 7       | 캐시 및 세션 저장소 |
+| **Socket.IO**   | 5.14.3  | WebSocket 통신      |
+| **APScheduler** | 3.11.1  | 스케줄링 작업       |
+| **PyJWT**       | 2.10.1  | JWT 인증            |
+| **Boto3**       | 1.40.59 | AWS S3 연동         |
 
 ### Frontend
 
-| 기술 | 버전 | 용도 |
-|------|------|------|
-| **React** | 19.1.1 | UI 프레임워크 |
-| **TypeScript** | 5.9.3 | 타입 안정성 |
-| **Vite** | 7.1.7 | 빌드 도구 |
-| **TanStack Query** | 5.90.5 | 서버 상태 관리 |
-| **Zustand** | 5.0.8 | 클라이언트 상태 관리 |
-| **React Router** | 7.9.4 | 라우팅 |
-| **Tailwind CSS** | 4.1.16 | 스타일링 |
-| **Socket.IO Client** | 4.8.1 | WebSocket 클라이언트 |
-| **Axios** | 1.12.2 | HTTP 클라이언트 |
-| **React Kakao Maps** | 1.2.0 | 지도 연동 |
-| **Recharts** | 2.15.4 | 차트 라이브러리 |
+| 기술                 | 버전   | 용도                 |
+| -------------------- | ------ | -------------------- |
+| **React**            | 19.1.1 | UI 프레임워크        |
+| **TypeScript**       | 5.9.3  | 타입 안정성          |
+| **Vite**             | 7.1.7  | 빌드 도구            |
+| **TanStack Query**   | 5.90.5 | 서버 상태 관리       |
+| **Zustand**          | 5.0.8  | 클라이언트 상태 관리 |
+| **React Router**     | 7.9.4  | 라우팅               |
+| **Tailwind CSS**     | 4.1.16 | 스타일링             |
+| **Socket.IO Client** | 4.8.1  | WebSocket 클라이언트 |
+| **Axios**            | 1.12.2 | HTTP 클라이언트      |
+| **React Kakao Maps** | 1.2.0  | 지도 연동            |
+| **Recharts**         | 2.15.4 | 차트 라이브러리      |
 
-### AI/ML (EMB)
+### AI/EMB
 
-| 기술 | 버전 | 용도 |
-|------|------|------|
-| **NVIDIA CUDA** | 11.8 | GPU 가속 |
-| **cuDNN** | 8 | 딥러닝 라이브러리 |
-| **PyTorch** | - | 딥러닝 프레임워크 |
-| **YOLOv8** | - | 객체 탐지 |
-| **LaneATT** | - | 차선 탐지 |
-| **OpenCV** | - | 영상 처리 |
+| 기술            | 버전   | 용도              |
+| --------------- | ------ | ----------------- |
+| **NVIDIA CUDA** | 11.8   | GPU 가속          |
+| **PyTorch**     | 2.0.0  | 딥러닝 프레임워크 |
+| **Python**      | 3.9.23 | 객체 탐지         |
+| **YOLOv8**      | -      | 객체 탐지         |
+| **OpenCV**      | -      | 영상 처리         |
+| **ByteTrack**   | -      | 차량 추적         |
 
-### Infrastructure
+### Infra
 
-| 기술 | 버전 | 용도 |
-|------|------|------|
-| **Docker** | 24.x | 컨테이너화 |
-| **Docker Compose** | v2 | 오케스트레이션 |
-| **Nginx** | Alpine | 리버스 프록시/웹서버 |
-| **Jenkins** | - | CI/CD 파이프라인 |
-| **AWS S3** | - | 파일 스토리지 |
-| **GitLab** | - | 코드 저장소 |
-
-### Development
-
-| 도구 | 용도 |
-|------|------|
-| **ESLint** | 코드 린팅 (Frontend) |
-| **Prettier** | 코드 포맷팅 |
-| **Pytest** | 유닛 테스트 (Backend) |
-| **Playwright** | E2E 테스트 (Frontend) |
-| **Husky** | Git Hooks |
+| 기술               | 버전   | 용도                 |
+| ------------------ | ------ | -------------------- |
+| **Docker**         | 24.x   | 컨테이너화           |
+| **Docker Compose** | v2     | 오케스트레이션       |
+| **Nginx**          | Alpine | 리버스 프록시/웹서버 |
+| **Jenkins**        | -      | CI/CD 파이프라인     |
+| **AWS S3**         | -      | 파일 스토리지        |
+| **GitLab**         | -      | 코드 저장소          |
 
 ---
-
 
 ## 📁 프로젝트 구조
 
@@ -233,11 +234,27 @@ S13P31A302/
 │
 ├── emb/                       # AI Pipeline (Edge)
 │   ├── ai/                   # AI 모델
-│   │   └── v2/
-│   │       ├── models/       # 모델 정의
-│   │       ├── pipeline/     # 추론 파이프라인
+│   │   ├── v1/               # 이전 버전
+│   │   ├── v4/               # 이전 버전
+│   │   └── v5/               # 최신 AI 파이프라인
+│   │       ├── models/       # AI 모델 정의
+│   │       │   ├── lane_detector.py      # 차선 인식 모델
+│   │       │   ├── yolo_detector.py      # YOLO 기반 객체 탐지
+│   │       │   └── tracker.py            # ByteTrack 차량 추적
+│   │       ├── pipeline/     # 위반 탐지 파이프라인
+│   │       │   ├── main_pipeline.py      # 메인 파이프라인
+│   │       │   ├── scene_classifier.py   # 사거리/일반도로 분류
+│   │       │   ├── intersection_handler.py  # 사거리 위반 처리
+│   │       │   ├── normal_road_handler.py   # 일반도로 위반 처리
+│   │       │   ├── detection_ocr.py      # 번호판 OCR
+│   │       │   ├── violation_types.py    # 위반 유형 정의
+│   │       │   ├── frame_buffer.py       # 프레임 버퍼 관리
+│   │       │   └── output_generator.py   # 결과 생성
 │   │       ├── config/       # 설정 파일
-│   │       └── scripts/      # 실행 스크립트
+│   │       ├── scripts/      # 실행 스크립트
+│   │       ├── service/      # 서비스 레이어
+│   │       ├── utils/        # 유틸리티
+│   │       └── requirements.txt
 │   ├── src/
 │   │   ├── camera/           # 카메라 캡처
 │   │   ├── processing/       # 영상 처리
@@ -279,54 +296,64 @@ master (main)
 
 - **master**: 프로덕션 배포 브랜치
 - **release**: 개발 통합 브랜치
-- **-dev***: 기능 개발 브랜치
+- **-dev\***: 기능 개발 브랜치
 
 ---
 
 ## ⚙️ ERD
+
 ![ERD](exec/images/erd.png)
 
 ---
 
 ## API 명세서
+
 - [API 바로가기](https://www.notion.so/API-287d97251a8e80c79a54e5c39cfd7774)
 
 ---
+
 ## 🎬 데모
 
 ### 스크린샷
 
 #### 1. 대시보드
+
 ![Dashboard](exec/images/dashboard.gif)
 
 실시간 위반 통계, 지역별 분포, 시간대별 추이를 한눈에 확인할 수 있습니다.
 
 #### 2. 위반 내역 리스트
+
 ![Violation List](exec/images/violation-list.gif)
 
 전체 위반 내역을 페이지네이션으로 확인하고, 각 항목의 기본 정보를 조회할 수 있습니다.
 
 #### 3. 위반 내역 상세 정보
+
 ![Violation Detail](exec/images/violation-detail.gif)
 
 위반 장면 이미지, 차량 번호판, 위반 시각 등 상세 정보를 확인할 수 있습니다.
 
 #### 4. 위반 코드 검색
+
 ![Violation Search](exec/images/violation-search.gif)
 
 위반 코드, 날짜, 위반 유형 등 다양한 조건으로 검색이 가능합니다.
 
 #### 5. 위반 영상 확인
+
 ![Violation Video](exec/images/violation-video.gif)
 
 위반 당시의 전체 영상을 재생하고 다운로드할 수 있습니다.
 
 #### 6. 위반자 QR 검색
+
 ![QR Search](exec/images/qr-search.gif)
 
 QR 코드를 통해 특정 위반 내역에 빠르게 접근할 수 있습니다.
 
 #### 7. QR 영상 확인
+
 ![QR Video](exec/images/qr-video.gif)
 
 QR 코드로 공유된 위반 영상을 모바일에서 바로 확인할 수 있습니다.
@@ -375,12 +402,9 @@ QR 코드로 공유된 위반 영상을 모바일에서 바로 확인할 수 있
 
 ---
 
-## 🤝 기여 방법
-
-### 기여 가이드라인
+## 🤝 팀 그라운드 룰
 
 - 코드 스타일 가이드 준수
-- 테스트 코드 작성
 - 커밋 메시지 컨벤션 따르기
 - Pull Request에 상세한 설명 작성
 
@@ -390,17 +414,16 @@ QR 코드로 공유된 위반 영상을 모바일에서 바로 확인할 수 있
 
 **SSAFY 13기 자율프로젝트 - A302팀**
 
-| 이름 | 역할 | GitHub |
-|------|------|--------|
-| 구하린 | 팀장, Backend 개발 | [@gaaona](https://github.com/gaaona) |
-| 김진효 | Frontend 개발, 디자인 | [@ppnyoong9](https://github.com/ppnyoong9) |
-| 조현아 | AI 개발 | [@hynacho0810](https://github.com/hyunacho0810) |
-| 이상용 | DevOps, Backend 개발 | [@leeSsang96](https://github.com/leeSsang96) |
-| 강수민 | Embedded  | [@Xiumin1714](https://github.com/Xiumin1714) |
-| 이상민 | Backend 개발  | [@strangem1n](https://github.com/strangem1n) |
+| 이름   | 역할                  | GitHub                                          |
+| ------ | --------------------- | ----------------------------------------------- |
+| 구하린 | 팀장, Backend 개발    | [@gaaona](https://github.com/gaaona)            |
+| 김진효 | Frontend 개발, 디자인 | [@ppnyoong9](https://github.com/ppnyoong9)      |
+| 조현아 | AI 개발               | [@hynacho0810](https://github.com/hyunacho0810) |
+| 이상용 | Infra 개발            | [@leeSsang96](https://github.com/leeSsang96)    |
+| 강수민 | Embedded 개발         | [@Xiumin1714](https://github.com/Xiumin1714)    |
+| 이상민 | Backend 개발          | [@strangem1n](https://github.com/strangem1n)    |
 
 ---
-
 
 ## 🙏 감사의 말
 
@@ -414,7 +437,6 @@ QR 코드로 공유된 위반 영상을 모바일에서 바로 확인할 수 있
 프로젝트 관련 문의:
 
 - **이메일**: lgoda14@naver.com
-
 
 ---
 
