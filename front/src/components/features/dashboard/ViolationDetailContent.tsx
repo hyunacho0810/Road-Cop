@@ -28,11 +28,16 @@ export default function ViolationDetailContent({ violationId }: { readonly viola
   
           {/* 이미지 섹션 */}
           <div className="flex flex-row gap-2">
-            <div className="flex-1">
+            <div className="flex-8">
               <ImageSection title="위반 현장" imageSrc={violationDetailData.mediaFiles?.SCENE_IMG || ""} />
             </div>
-            <div className="flex flex-col gap-4 flex-1">
-              <ImageSection title="차량" imageSrc={violationDetailData.mediaFiles?.CAR_IMG || ""} />
+            <div className="flex flex-col gap-4 flex-4">
+                <div className="flex-1 h-2/3">
+                    <ImageSection className="w-80" title="차량" imageSrc={violationDetailData.mediaFiles?.CAR_IMG || ""} />
+                </div>
+                <div className="flex-1 h-1/3">
+                    <ImageSection className="w-80" title="번호판" imageSrc={violationDetailData.mediaFiles?.PLATE_IMG || ""} />
+                </div>
             </div>
           </div>
           {/* 정보 섹션 */}

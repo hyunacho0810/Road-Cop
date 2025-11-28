@@ -108,7 +108,7 @@ export default function ViolationSearchDialog() {
         </DialogTrigger>
         <DialogContent className="px-4 gap-2">
           <DialogTitle className="mb-0">위반 코드 검색</DialogTitle>
-          <DialogDescription className="mb-0">예)RC-0000000-00000</DialogDescription>
+          <DialogDescription className="mb-0">예)RN-20250000-0-000000</DialogDescription>
           {searchError && !isLoading && <div className="text-sm text-red-500">{searchError}</div>}
           <div className="flex items-center gap-2">
             <div className="flex-1">
