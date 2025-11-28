@@ -59,6 +59,11 @@ class BackendClient:
         print(f"  - Device Token: {'✅ 설정됨' if self.device_token else '❌ 없음'}")
         print(f"  - Device ID: {self.device_id}")
 
+        # 🔍 세션 헤더 출력
+        print(f"\n🔍 [DEBUG] 세션 기본 헤더:")
+        import json
+        print(json.dumps(dict(self.session.headers), indent=2, ensure_ascii=False))
+
     def create_violation(
         self,
         cctv_id: int,
@@ -114,16 +119,16 @@ class BackendClient:
                 return Path(path).stat().st_size
             return None
 
-        # 🔑 테스트용 번호판 (환경변수로 설정 가능)
-        test_plate = os.getenv("TEST_PLATE_NUMBER", "45나2764")
-
         # 요청 페이로드 구성 (API 명세서 기준)
         payload = {
             "cctvId": cctv_id,
             "violationTypeCode": violation_type_code,
-            "licensePlate": license_plate or test_plate,  # 🔑 필수 필드
             "detectedAt": detected_at
         }
+
+        # 🔑 번호판 번호 추가 (OCR 성공 시만)
+        if license_plate:
+            payload["licensePlate"] = license_plate
 
         # 🔑 파일 크기 추가 (백엔드 필수 필드)
         video_size = get_file_size(file_paths.get('video'))
@@ -153,6 +158,18 @@ class BackendClient:
         last_exception = None
         for attempt in range(1, self.max_retries + 1):
             try:
+                # 🔍 실제 요청 헤더 출력 (첫 번째 시도에만)
+                if attempt == 1:
+                    print(f"\n🔍 [DEBUG] POST 요청 헤더:")
+                    import json
+                    # requests.PreparedRequest를 만들어서 실제 헤더 확인
+                    req = self.session.prepare_request(
+                        requests.Request('POST', endpoint, json=payload)
+                    )
+                    print(json.dumps(dict(req.headers), indent=2, ensure_ascii=False))
+                    print(f"🔍 [DEBUG] 요청 URL: {endpoint}")
+                    print(f"🔍 [DEBUG] 요청 메서드: POST")
+
                 response = self.session.post(
                     endpoint,
                     json=payload,

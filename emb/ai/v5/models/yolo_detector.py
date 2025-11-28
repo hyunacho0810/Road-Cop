@@ -31,8 +31,8 @@ class YOLODetector:
         vehicle_model_path: str,
         crosswalk_model_path: str,
         device: str = "auto",          # "auto"|"cuda"|"cpu"
-        vehicle_conf_threshold: float = 0.3,  # 차량 검출 confidence threshold
-        crosswalk_conf_threshold: float = 0.25,  # 횡단보도/정지선 검출 confidence threshold
+        vehicle_conf_threshold: float = 0.3,
+        crosswalk_conf_threshold: float = 0.25,
         iou_threshold: float = 0.5,
         vehicle_imgsz: int = 640,      # v5 기본
         crosswalk_imgsz: int = 640,    # v5 기본
