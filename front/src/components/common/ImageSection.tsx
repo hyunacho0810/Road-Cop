@@ -5,9 +5,10 @@ import Typography from "../ui/typography"
 interface ImageSectionProps {
   imageSrc: string
   title: string
+  className?: string
 }
 
-export default function ImageSection({ imageSrc, title }: Readonly<ImageSectionProps>) {
+export default function ImageSection({ imageSrc, title, className }: Readonly<ImageSectionProps>) {
   const [hasError, setHasError] = useState(false)
 
 
@@ -42,7 +43,7 @@ export default function ImageSection({ imageSrc, title }: Readonly<ImageSectionP
                   <img
                     src={imageSrc}
                     alt={title}
-                    className="max-w-full max-h-full object-contain"
+                    className={`max-w-full max-h-full object-contain ${className}`}
                     onError={handleImageError}
                   />
                 )}
