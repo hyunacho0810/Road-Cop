@@ -411,16 +411,25 @@ class LicensePlateDetector:
                 'ocr_confidence': float or None
             }, ...]
         """
+        print(f"    🔍 LicensePlateDetector.detect() 시작")
+        print(f"    📐 입력 이미지 크기: {image.shape}")
+        print(f"    ⚙️  conf_threshold: {self.confidence_threshold}")
+
         # YOLO로 번호판 영역 검출 (TensorRT 엔진 크기: height=384, width=640)
-        results = self.detection_model(image, conf=self.confidence_threshold, imgsz=(384, 640), verbose=False)
+        results = self.detection_model(image, conf=self.confidence_threshold, verbose=False)
+
+        print(f"    📦 YOLO 결과 개수: {len(results)}")
 
         plates = []
 
         for result in results:
             boxes = result.boxes
+            print(f"    📦 검출된 박스 개수: {len(boxes)}")
             for box in boxes:
                 x1, y1, x2, y2 = box.xyxy[0].cpu().numpy()
                 det_conf = box.conf[0].cpu().numpy()
+
+                print(f"    ✅ 번호판 검출됨 - Conf: {det_conf:.3f}, BBox: [{x1:.0f}, {y1:.0f}, {x2:.0f}, {y2:.0f}]")
 
                 # 번호판 영역 crop
                 x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)

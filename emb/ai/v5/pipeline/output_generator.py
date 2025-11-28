@@ -126,6 +126,7 @@ class OutputGenerator:
             violation_frame, bbox, prefix
         )
         output_paths['plate_crop'] = str(plate_crop_path)
+        output_paths['plate_number'] = plate_number  # 🔑 OCR 인식 번호판 번호 추가
 
         # 5. JSON 메타데이터
         json_path = self._save_json_metadata(
@@ -341,14 +342,24 @@ class OutputGenerator:
 
         print(f"  📐 차량 crop 크기: {vehicle_crop.shape[1]}x{vehicle_crop.shape[0]} (원본 bbox 대비 확장됨)")
 
+        # 🔍 디버그: 차량 crop 이미지 저장
+        debug_vehicle_path = self.output_dir / "crops" / "debug" / f"{prefix}_vehicle_for_plate.jpg"
+        debug_vehicle_path.parent.mkdir(exist_ok=True)
+        cv2.imwrite(str(debug_vehicle_path), vehicle_crop)
+        print(f"  🔍 디버그: 차량 crop 저장됨 -> {debug_vehicle_path}")
+
         plate_crop = None
         plate_number = None
 
         # YOLO 번호판 검출 사용
         if self.plate_detector is not None:
             try:
+                print(f"  🔍 번호판 검출기 confidence threshold: {self.plate_detector.confidence_threshold}")
+
                 # 확장된 차량 이미지에서 번호판 검출 + OCR
                 plates = self.plate_detector.detect(vehicle_crop)
+
+                print(f"  🔍 검출된 번호판 개수: {len(plates)}")
 
                 if plates:
                     # 가장 높은 confidence를 가진 번호판 선택
@@ -378,9 +389,17 @@ class OutputGenerator:
         if plate_crop is not None:
             cv2.imwrite(str(output_path), plate_crop)
         else:
-            # 검출 실패 시 빈 이미지 저장 (또는 None 반환)
-            print("  ⚠️  저장할 번호판 이미지가 없습니다")
-            return None, None
+            # 🔑 검출 실패 시 Fallback: 차량 하단 1/3 영역을 번호판으로 사용
+            print("  ⚠️  번호판 검출 실패 -> Fallback: 차량 하단 1/3 영역 사용")
+            h = vehicle_crop.shape[0]
+            fallback_plate = vehicle_crop[int(h * 0.66):, :]  # 하단 1/3
+
+            if fallback_plate.size > 0:
+                cv2.imwrite(str(output_path), fallback_plate)
+                print(f"  ✅ Fallback 번호판 이미지 저장: {output_path.name}")
+            else:
+                print("  ❌ Fallback도 실패 (차량 영역이 너무 작음)")
+                return None, None
 
         return output_path, plate_number
     

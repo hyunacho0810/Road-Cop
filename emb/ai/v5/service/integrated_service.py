@@ -21,6 +21,7 @@ DEBUG_MODE = os.getenv("ROADCOP_DEBUG", "false").lower() == "true"
 from emb.src.camera.base_capture import BaseCapture
 from emb.src.camera.hls_capture import HlsCapture
 from emb.src.camera.mp4_capture import Mp4Capture
+from emb.src.camera.usb_capture import UsbCapture
 
 
 try:
@@ -48,7 +49,7 @@ from emb.ai.v5.pipeline.main_pipeline import RoadCopPipeline
 @dataclass
 class CameraConfig:
     camera_id: str         # 문자열 카메라 식별자 (예: "hls_test", "camera_1")
-    camera_type: str       # csi / hls
+    camera_type: str       # csi / hls / mp4 / usb
     source: str
     site_id: str
     cctv_id: int = None    # 백엔드 API용 정수형 CCTV ID (예: 12889)
@@ -155,7 +156,16 @@ class CameraProcessor:
                 file_path=self.config.source,
                 loop=False
             )
-        
+
+        elif self.config.camera_type == "usb":
+            device_id = int(self.config.source)
+            self.capture = UsbCapture(
+                device_id=device_id,
+                width=1920,
+                height=1080,
+                fps=30
+            )
+
         else:
             raise ValueError(f"지원하지 않는 camera_type: {self.config.camera_type}")
 
@@ -643,8 +653,6 @@ class CameraProcessor:
         try:
             from datetime import datetime, timezone
 
-            license_plate = v.get("metadata", {}).get("license_plate")
-
             # 🔑 Pipeline이 생성한 산출물 경로 확인
             output_paths = v.get("output_paths")
 
@@ -658,11 +666,16 @@ class CameraProcessor:
                 self.stats["uploads_failed"] += 1
                 return
 
+            # 🔑 OCR로 인식한 번호판 번호 (output_paths에서 추출)
+            # None이면 backend_client에서 환경변수 TEST_PLATE_NUMBER를 fallback으로 사용
+            license_plate = output_paths.get("plate_number")
+
             # 🔑 Pipeline의 output_paths를 백엔드 요구사항에 매핑
             file_paths = {
                 "video": output_paths.get("video_clip"),
                 "sceneImage": output_paths.get("violation_image"),
-                "licensePlateImage": output_paths.get("plate_crop"),
+                "licensePlateImage": output_paths.get("plate_crop"),  # 백엔드 API 요청용
+                "plateImage": output_paths.get("plate_crop"),          # 백엔드 응답(uploads)용
                 "carImage": output_paths.get("vehicle_crop"),
             }
 
@@ -677,7 +690,7 @@ class CameraProcessor:
             print(f"  - 엔드포인트: {self.backend_client.api_url}/violations")
             print(f"  - CCTV ID: {self.config.cctv_id} (Camera: {self.config.camera_id})")
             print(f"  - 위반 타입: {violation_type_code} (Type {v['violation_type']})")
-            print(f"  - 번호판: {license_plate or 'N/A'}")
+            print(f"  - 번호판 (OCR): {license_plate or 'N/A'}")
             print(f"  - 탐지 시각: {detected_at}")
             print(f"  - 파일 경로:")
             for ft, fp in file_paths.items():
@@ -929,8 +942,8 @@ class RoadCopIntegratedService:
                     enable_s3_upload=self.enable_s3_upload,
                     frame_skip_n=1,  # ⭐ MUST: future collector가 30프레임 모을 수 있도록
                     max_queue_size=5,
-                    target_width=640,
-                    target_height=360,
+                    target_width=1280,
+                    target_height=720,
                 )
                 proc.initialize()
 

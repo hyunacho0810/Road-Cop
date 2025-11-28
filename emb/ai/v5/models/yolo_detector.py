@@ -31,7 +31,8 @@ class YOLODetector:
         vehicle_model_path: str,
         crosswalk_model_path: str,
         device: str = "auto",          # "auto"|"cuda"|"cpu"
-        conf_threshold: float = 0.3,
+        vehicle_conf_threshold: float = 0.3,
+        crosswalk_conf_threshold: float = 0.25,
         iou_threshold: float = 0.5,
         vehicle_imgsz: int = 640,      # v5 기본
         crosswalk_imgsz: int = 640,    # v5 기본
@@ -48,7 +49,8 @@ class YOLODetector:
         self.crosswalk_rt = self._infer_backend(self.crosswalk_path.suffix)
         self.device_str, self.device_arg = self._resolve_device(device, self.vehicle_rt, self.crosswalk_rt)
 
-        self.conf_threshold = float(conf_threshold)
+        self.vehicle_conf_threshold = float(vehicle_conf_threshold)
+        self.crosswalk_conf_threshold = float(crosswalk_conf_threshold)
         self.iou_threshold = float(iou_threshold)
         self.vehicle_imgsz = int(vehicle_imgsz)
         self.crosswalk_imgsz = int(crosswalk_imgsz)
@@ -83,7 +85,7 @@ class YOLODetector:
 
         print("YOLO 듀얼 모델 초기화 완료")
         print(f"  - Device: {self.device_str} (arg={self.device_arg})")
-        print(f"  - Conf: {self.conf_threshold}, IoU: {self.iou_threshold}")
+        print(f"  - Vehicle Conf: {self.vehicle_conf_threshold}, Crosswalk Conf: {self.crosswalk_conf_threshold}, IoU: {self.iou_threshold}")
         print(f"  - Vehicle classes: {self.vehicle_class_ids}")
         print(f"  - Crosswalk ID: {self.crosswalk_class_id}, Stopline ID: {self.stopline_class_id}")
         print(f"  - Every N frames for crosswalk: {self.crosswalk_every_n}")
@@ -154,14 +156,20 @@ class YOLODetector:
         self._frame_idx += 1
         return vehicles, crosswalks, stoplines
 
-    def set_confidence_threshold(self, threshold: float):
-        self.conf_threshold = float(threshold)
+    def set_vehicle_confidence_threshold(self, threshold: float):
+        """차량 검출 confidence threshold 설정"""
+        self.vehicle_conf_threshold = float(threshold)
+
+    def set_crosswalk_confidence_threshold(self, threshold: float):
+        """횡단보도/정지선 검출 confidence threshold 설정"""
+        self.crosswalk_conf_threshold = float(threshold)
 
     def get_model_info(self) -> Dict:
         return {
             "device_display": self.device_str,
             "device_arg": self.device_arg,
-            "conf": self.conf_threshold,
+            "vehicle_conf": self.vehicle_conf_threshold,
+            "crosswalk_conf": self.crosswalk_conf_threshold,
             "iou": self.iou_threshold,
             "vehicle_runtime": self.vehicle_rt,
             "crosswalk_runtime": self.crosswalk_rt,
@@ -245,7 +253,7 @@ class YOLODetector:
     def _predict_vehicle(self, frame: np.ndarray):
         return self.vehicle_model.predict(
             source=frame,
-            conf=self.conf_threshold,
+            conf=self.vehicle_conf_threshold,
             iou=self.iou_threshold,
             imgsz=self.vehicle_imgsz,
             device=self.device_arg,   # TRT일 때 정수 0
@@ -255,7 +263,7 @@ class YOLODetector:
     def _predict_crosswalk(self, frame: np.ndarray):
         return self.crosswalk_model.predict(
             source=frame,
-            conf=self.conf_threshold,
+            conf=self.crosswalk_conf_threshold,
             iou=self.iou_threshold,
             imgsz=self.crosswalk_imgsz,
             device=self.device_arg,   # TRT일 때 정수 0
@@ -342,7 +350,8 @@ if __name__ == "__main__":
         vehicle_model_path="emb/ai/v5/checkpoints/car_detect/best_car.engine",
         crosswalk_model_path="emb/ai/v5/checkpoints/yolo_crosswalk/best.engine",
         device="auto",
-        conf_threshold=0.3,
+        vehicle_conf_threshold=0.3,
+        crosswalk_conf_threshold=0.25,
         iou_threshold=0.5,
         vehicle_imgsz=960,
         crosswalk_imgsz=640,
